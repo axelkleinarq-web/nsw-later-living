@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#616365">
+<link rel="manifest" href="manifest.webmanifest">
+<title>NSW Later Living Register</title>
+<meta name="claude:search" content="Interactive map and searchable register of later living sites in New South Wales: retirement villages, aged care homes, land lease communities and pipeline projects. Filter by operator, category and region, then open a site for units, beds, facilities, architect and sources. Grey and green WMK layout. Also a seniors housing map.">
+<style>
+/* Layout: WMK brand sheet — dark grey title band with reversed logo, filter rail left, map and schedule right */
+:root{
+  --dark:#616365; --mid:#9a9b9c; --light:#d5d6d2; --green:#69be28;
+  --paper:#f3f3f3; --sheet:#ffffff; --ink:#616365; --ink2:#747678; --rule:#d5d6d2; --rule2:#e7e7e5;
+  --accent:#616365; --accent-soft:#eef7e6; --green-soft:#d9efc7;
+  --catA:#69be28; --catB:#616365; --catC:#d9efc7; --catU:#9a9b9c;
+  --hi:#eef7e6;
+  --f-disp:Arial,Helvetica,sans-serif; --f-body:Arial,Helvetica,sans-serif; --f-mono:Arial,Helvetica,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--f-body);margin:0}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;max-width:1480px;margin:0 auto}
+header.tb{display:grid;grid-template-columns:auto 1fr auto;gap:18px 28px;align-items:end;background:var(--dark);padding:26px 26px 22px}
+header .logo{width:112px;height:auto;display:block;align-self:start}
+header .logo path{fill:#ffffff}
+header h1{margin:0;font:400 34px/0.95 var(--f-disp);text-transform:uppercase;letter-spacing:0}
+header h1 span{display:inline-block;background:#fff;padding:3px 7px 1px;margin-bottom:3px}
+header h1 .g{color:var(--green)} header h1 .d{color:var(--dark)}
+header p{margin:10px 0 0;color:#fff;max-width:68ch;font-size:14px}
+.tbmeta{display:grid;grid-template-columns:repeat(3,auto);gap:2px;background:var(--dark)}
+.tbmeta div{padding:8px 14px;background:#fff}
+.tbmeta b{display:block;font:400 24px/1.05 var(--f-disp);color:var(--dark);font-variant-numeric:tabular-nums}
+.tbmeta span{color:var(--green);text-transform:uppercase;font-size:11px;letter-spacing:.03em}
+.main{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;margin-top:16px}
+aside{background:var(--sheet);padding:16px;align-self:start;position:sticky;top:max(12px,env(safe-area-inset-top,0px));max-height:calc(100vh - 24px);overflow:auto}
+.fg{display:grid;gap:6px;margin-bottom:18px}
+.fg>label,.fg>.lbl{font:400 12px/1 var(--f-body);text-transform:uppercase;letter-spacing:.03em;color:var(--dark)}
+.fg>label:not(.tog)::before,.fg>.lbl::before{content:"";display:block;width:64px;height:5px;background:var(--dark);margin-bottom:7px}
+input[type=search],select{width:100%;font:14px var(--f-body);padding:7px 9px;border:1px solid var(--light);background:#fff;color:var(--ink);border-radius:0}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:400 13px/1 var(--f-body);border:1px solid var(--light);background:#fff;color:var(--ink);padding:6px 8px;border-radius:0;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chip:hover{border-color:var(--mid)}
+.chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--green);box-shadow:inset 3px 0 0 var(--green);color:var(--dark)}
+.chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.chip .n{font:11px var(--f-body);color:var(--ink2)}
+.fg>label.tog{display:flex;gap:8px;align-items:flex-start;font:14px/1.35 var(--f-body);text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer}
+.tog input{margin-top:2px;accent-color:var(--green)}
+button.reset{font:400 13px var(--f-body);text-transform:uppercase;letter-spacing:.03em;background:var(--dark);border:0;color:#fff;padding:9px 10px;border-radius:0;cursor:pointer;width:100%}
+:focus-visible{outline:2px solid var(--dark);outline-offset:2px}
+.panel{background:var(--sheet)}
+.maphead{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;justify-content:space-between;padding:14px 14px 10px;border-bottom:1px solid var(--rule)}
+.maphead h2,.tabhead h2{font:400 20px/0.95 var(--f-disp);text-transform:uppercase;margin:0;color:var(--dark)}
+.maphead h2::before,.tabhead h2::before{content:"";display:block;width:100px;height:7px;background:var(--dark);margin-bottom:9px}
+.views{display:flex;flex-wrap:wrap;gap:5px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;padding:9px 14px;border-top:1px solid var(--rule2);font-size:13px;color:var(--ink2)}
+.legend i{width:11px;height:11px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:-1px}
+.tabhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-end;justify-content:space-between;padding:14px 14px 10px;border-bottom:1px solid var(--rule)}
+.tabhead .sum{font:13px var(--f-body);color:var(--ink2)}
+.tscroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:1080px;font-size:13.5px}
+th{font:400 11.5px/1.2 var(--f-body);text-transform:uppercase;letter-spacing:.03em;color:var(--dark);text-align:left;padding:9px 8px;border-bottom:2px solid var(--dark);background:var(--sheet);position:sticky;top:0;cursor:pointer;white-space:nowrap}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th[aria-sort] .ar::after{content:" ↓";color:var(--green)} th[aria-sort="ascending"] .ar::after{content:" ↑"}
+td{padding:8px 8px;border-bottom:1px solid var(--rule2);vertical-align:top}
+tr.row{cursor:pointer} tr.row:hover td{background:#f6f6f5} tr.row.sel td{background:var(--hi)}
+td .nm{font-weight:700;color:var(--dark)} td .sm{color:var(--ink2);font-size:12.5px}
+td.num{font-size:13.5px}
+.cat{display:inline-block;font:700 11px/1 var(--f-body);padding:3px 5px;white-space:nowrap;min-width:18px;text-align:center}
+.cA{background:#fff;color:var(--dark);border:2px solid var(--green)} .cB{background:var(--dark);color:#fff;border:2px solid var(--dark)}
+.cC{background:#fff;color:var(--dark);border:2px dashed var(--green)} .cU{background:var(--light);color:var(--dark);border:2px solid var(--light)}
+.pill{display:inline-block;font-size:11.5px;border:1px solid var(--light);padding:1px 5px;margin:1px 3px 1px 0;color:var(--ink2);white-space:nowrap}
+.pill.club{border-color:var(--green);color:var(--dark);background:var(--accent-soft)}
+.conf{font:700 11px var(--f-body);color:var(--ink2)}
+.more{display:flex;justify-content:center;padding:14px}
+.more button{font:400 13px var(--f-body);text-transform:uppercase;letter-spacing:.03em;background:var(--dark);color:#fff;border:0;padding:9px 16px;border-radius:0;cursor:pointer}
+#det{border-top:2px solid var(--dark);padding:16px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px 28px}
+#det h3{font:400 22px/0.95 var(--f-disp);text-transform:uppercase;margin:0 0 6px;color:var(--dark)}
+#det dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}
+#det dt{font:400 11.5px/1.6 var(--f-body);text-transform:uppercase;letter-spacing:.03em;color:var(--green)}
+#det dd{margin:0}
+.notes{margin-top:16px;background:var(--sheet);padding:16px;font-size:13.5px;color:var(--ink2);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 24px}
+.notes h4{font:400 12px var(--f-body);text-transform:uppercase;letter-spacing:.03em;color:var(--dark);margin:0 0 6px}
+.notes h4::before{content:"";display:block;width:64px;height:5px;background:var(--dark);margin-bottom:7px}
+.notes p{margin:0}
+footer.fb{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:16px;color:var(--ink2);font-size:12px}
+footer.fb b{color:var(--dark)}
+
+/* Leaflet 1.9.4 and MarkerCluster 1.5.3 styles, inlined */
+/* required styles */
+
+.leaflet-pane,
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-tile-container,
+.leaflet-pane > svg,
+.leaflet-pane > canvas,
+.leaflet-zoom-box,
+.leaflet-image-layer,
+.leaflet-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	}
+.leaflet-container {
+	overflow: hidden;
+	}
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	-webkit-user-select: none;
+	   -moz-user-select: none;
+	        user-select: none;
+	  -webkit-user-drag: none;
+	}
+/* Prevents IE11 from highlighting tiles in blue */
+.leaflet-tile::selection {
+	background: transparent;
+}
+/* Safari renders non-retina tile on retina better with this, but Chrome is worse */
+.leaflet-safari .leaflet-tile {
+	image-rendering: -webkit-optimize-contrast;
+	}
+/* hack that prevents hw layers "stretching" when loading new tiles */
+.leaflet-safari .leaflet-tile-container {
+	width: 1600px;
+	height: 1600px;
+	-webkit-transform-origin: 0 0;
+	}
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+	display: block;
+	}
+/* .leaflet-container svg: reset svg max-width decleration shipped in Joomla! (joomla.org) 3.x */
+/* .leaflet-container img: map is broken in FF if you have max-width: 100% on tiles */
+.leaflet-container .leaflet-overlay-pane svg {
+	max-width: none !important;
+	max-height: none !important;
+	}
+.leaflet-container .leaflet-marker-pane img,
+.leaflet-container .leaflet-shadow-pane img,
+.leaflet-container .leaflet-tile-pane img,
+.leaflet-container img.leaflet-image-layer,
+.leaflet-container .leaflet-tile {
+	max-width: none !important;
+	max-height: none !important;
+	width: auto;
+	padding: 0;
+	}
+
+.leaflet-container img.leaflet-tile {
+	/* See: https://bugs.chromium.org/p/chromium/issues/detail?id=600120 */
+	mix-blend-mode: plus-lighter;
+}
+
+.leaflet-container.leaflet-touch-zoom {
+	-ms-touch-action: pan-x pan-y;
+	touch-action: pan-x pan-y;
+	}
+.leaflet-container.leaflet-touch-drag {
+	-ms-touch-action: pinch-zoom;
+	/* Fallback for FF which doesn't support pinch-zoom */
+	touch-action: none;
+	touch-action: pinch-zoom;
+}
+.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom {
+	-ms-touch-action: none;
+	touch-action: none;
+}
+.leaflet-container {
+	-webkit-tap-highlight-color: transparent;
+}
+.leaflet-container a {
+	-webkit-tap-highlight-color: rgba(51, 181, 229, 0.4);
+}
+.leaflet-tile {
+	filter: inherit;
+	visibility: hidden;
+	}
+.leaflet-tile-loaded {
+	visibility: inherit;
+	}
+.leaflet-zoom-box {
+	width: 0;
+	height: 0;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	z-index: 800;
+	}
+/* workaround for https://bugzilla.mozilla.org/show_bug.cgi?id=888319 */
+.leaflet-overlay-pane svg {
+	-moz-user-select: none;
+	}
+
+.leaflet-pane         { z-index: 400; }
+
+.leaflet-tile-pane    { z-index: 200; }
+.leaflet-overlay-pane { z-index: 400; }
+.leaflet-shadow-pane  { z-index: 500; }
+.leaflet-marker-pane  { z-index: 600; }
+.leaflet-tooltip-pane   { z-index: 650; }
+.leaflet-popup-pane   { z-index: 700; }
+
+.leaflet-map-pane canvas { z-index: 100; }
+.leaflet-map-pane svg    { z-index: 200; }
+
+.leaflet-vml-shape {
+	width: 1px;
+	height: 1px;
+	}
+.lvml {
+	behavior: url(#default#VML);
+	display: inline-block;
+	position: absolute;
+	}
+
+
+/* control positioning */
+
+.leaflet-control {
+	position: relative;
+	z-index: 800;
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+.leaflet-top,
+.leaflet-bottom {
+	position: absolute;
+	z-index: 1000;
+	pointer-events: none;
+	}
+.leaflet-top {
+	top: 0;
+	}
+.leaflet-right {
+	right: 0;
+	}
+.leaflet-bottom {
+	bottom: 0;
+	}
+.leaflet-left {
+	left: 0;
+	}
+.leaflet-control {
+	float: left;
+	clear: both;
+	}
+.leaflet-right .leaflet-control {
+	float: right;
+	}
+.leaflet-top .leaflet-control {
+	margin-top: 10px;
+	}
+.leaflet-bottom .leaflet-control {
+	margin-bottom: 10px;
+	}
+.leaflet-left .leaflet-control {
+	margin-left: 10px;
+	}
+.leaflet-right .leaflet-control {
+	margin-right: 10px;
+	}
+
+
+/* zoom and fade animations */
+
+.leaflet-fade-anim .leaflet-popup {
+	opacity: 0;
+	-webkit-transition: opacity 0.2s linear;
+	   -moz-transition: opacity 0.2s linear;
+	        transition: opacity 0.2s linear;
+	}
+.leaflet-fade-anim .leaflet-map-pane .leaflet-popup {
+	opacity: 1;
+	}
+.leaflet-zoom-animated {
+	-webkit-transform-origin: 0 0;
+	    -ms-transform-origin: 0 0;
+	        transform-origin: 0 0;
+	}
+svg.leaflet-zoom-animated {
+	will-change: transform;
+}
+
+.leaflet-zoom-anim .leaflet-zoom-animated {
+	-webkit-transition: -webkit-transform 0.25s cubic-bezier(0,0,0.25,1);
+	   -moz-transition:    -moz-transform 0.25s cubic-bezier(0,0,0.25,1);
+	        transition:         transform 0.25s cubic-bezier(0,0,0.25,1);
+	}
+.leaflet-zoom-anim .leaflet-tile,
+.leaflet-pan-anim .leaflet-tile {
+	-webkit-transition: none;
+	   -moz-transition: none;
+	        transition: none;
+	}
+
+.leaflet-zoom-anim .leaflet-zoom-hide {
+	visibility: hidden;
+	}
+
+
+/* cursors */
+
+.leaflet-interactive {
+	cursor: pointer;
+	}
+.leaflet-grab {
+	cursor: -webkit-grab;
+	cursor:    -moz-grab;
+	cursor:         grab;
+	}
+.leaflet-crosshair,
+.leaflet-crosshair .leaflet-interactive {
+	cursor: crosshair;
+	}
+.leaflet-popup-pane,
+.leaflet-control {
+	cursor: auto;
+	}
+.leaflet-dragging .leaflet-grab,
+.leaflet-dragging .leaflet-grab .leaflet-interactive,
+.leaflet-dragging .leaflet-marker-draggable {
+	cursor: move;
+	cursor: -webkit-grabbing;
+	cursor:    -moz-grabbing;
+	cursor:         grabbing;
+	}
+
+/* marker & overlays interactivity */
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-image-layer,
+.leaflet-pane > svg path,
+.leaflet-tile-container {
+	pointer-events: none;
+	}
+
+.leaflet-marker-icon.leaflet-interactive,
+.leaflet-image-layer.leaflet-interactive,
+.leaflet-pane > svg path.leaflet-interactive,
+svg.leaflet-image-layer.leaflet-interactive path {
+	pointer-events: visiblePainted; /* IE 9-10 doesn't have auto */
+	pointer-events: auto;
+	}
+
+/* visual tweaks */
+
+.leaflet-container {
+	background: #ddd;
+	outline-offset: 1px;
+	}
+.leaflet-container a {
+	color: #0078A8;
+	}
+.leaflet-zoom-box {
+	border: 2px dotted #38f;
+	background: rgba(255,255,255,0.5);
+	}
+
+
+/* general typography */
+.leaflet-container {
+	font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
+	font-size: 12px;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	}
+
+
+/* general toolbar styles */
+
+.leaflet-bar {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.65);
+	border-radius: 4px;
+	}
+.leaflet-bar a {
+	background-color: #fff;
+	border-bottom: 1px solid #ccc;
+	width: 26px;
+	height: 26px;
+	line-height: 26px;
+	display: block;
+	text-align: center;
+	text-decoration: none;
+	color: black;
+	}
+.leaflet-bar a,
+.leaflet-control-layers-toggle {
+	background-position: 50% 50%;
+	background-repeat: no-repeat;
+	display: block;
+	}
+.leaflet-bar a:hover,
+.leaflet-bar a:focus {
+	background-color: #f4f4f4;
+	}
+.leaflet-bar a:first-child {
+	border-top-left-radius: 4px;
+	border-top-right-radius: 4px;
+	}
+.leaflet-bar a:last-child {
+	border-bottom-left-radius: 4px;
+	border-bottom-right-radius: 4px;
+	border-bottom: none;
+	}
+.leaflet-bar a.leaflet-disabled {
+	cursor: default;
+	background-color: #f4f4f4;
+	color: #bbb;
+	}
+
+.leaflet-touch .leaflet-bar a {
+	width: 30px;
+	height: 30px;
+	line-height: 30px;
+	}
+.leaflet-touch .leaflet-bar a:first-child {
+	border-top-left-radius: 2px;
+	border-top-right-radius: 2px;
+	}
+.leaflet-touch .leaflet-bar a:last-child {
+	border-bottom-left-radius: 2px;
+	border-bottom-right-radius: 2px;
+	}
+
+/* zoom control */
+
+.leaflet-control-zoom-in,
+.leaflet-control-zoom-out {
+	font: bold 18px 'Lucida Console', Monaco, monospace;
+	text-indent: 1px;
+	}
+
+.leaflet-touch .leaflet-control-zoom-in, .leaflet-touch .leaflet-control-zoom-out  {
+	font-size: 22px;
+	}
+
+
+/* layers control */
+
+.leaflet-control-layers {
+	box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+	background: #fff;
+	border-radius: 5px;
+	}
+.leaflet-control-layers-toggle {
+	background-image: url(images/layers.png);
+	width: 36px;
+	height: 36px;
+	}
+.leaflet-retina .leaflet-control-layers-toggle {
+	background-image: url(images/layers-2x.png);
+	background-size: 26px 26px;
+	}
+.leaflet-touch .leaflet-control-layers-toggle {
+	width: 44px;
+	height: 44px;
+	}
+.leaflet-control-layers .leaflet-control-layers-list,
+.leaflet-control-layers-expanded .leaflet-control-layers-toggle {
+	display: none;
+	}
+.leaflet-control-layers-expanded .leaflet-control-layers-list {
+	display: block;
+	position: relative;
+	}
+.leaflet-control-layers-expanded {
+	padding: 6px 10px 6px 6px;
+	color: #333;
+	background: #fff;
+	}
+.leaflet-control-layers-scrollbar {
+	overflow-y: scroll;
+	overflow-x: hidden;
+	padding-right: 5px;
+	}
+.leaflet-control-layers-selector {
+	margin-top: 2px;
+	position: relative;
+	top: 1px;
+	}
+.leaflet-control-layers label {
+	display: block;
+	font-size: 13px;
+	font-size: 1.08333em;
+	}
+.leaflet-control-layers-separator {
+	height: 0;
+	border-top: 1px solid #ddd;
+	margin: 5px -10px 5px -6px;
+	}
+
+/* Default icon URLs */
+.leaflet-default-icon-path { /* used only in path-guessing heuristic, see L.Icon.Default */
+	background-image: url(images/marker-icon.png);
+	}
+
+
+/* attribution and scale controls */
+
+.leaflet-container .leaflet-control-attribution {
+	background: #fff;
+	background: rgba(255, 255, 255, 0.8);
+	margin: 0;
+	}
+.leaflet-control-attribution,
+.leaflet-control-scale-line {
+	padding: 0 5px;
+	color: #333;
+	line-height: 1.4;
+	}
+.leaflet-control-attribution a {
+	text-decoration: none;
+	}
+.leaflet-control-attribution a:hover,
+.leaflet-control-attribution a:focus {
+	text-decoration: underline;
+	}
+.leaflet-attribution-flag {
+	display: inline !important;
+	vertical-align: baseline !important;
+	width: 1em;
+	height: 0.6669em;
+	}
+.leaflet-left .leaflet-control-scale {
+	margin-left: 5px;
+	}
+.leaflet-bottom .leaflet-control-scale {
+	margin-bottom: 5px;
+	}
+.leaflet-control-scale-line {
+	border: 2px solid #777;
+	border-top: none;
+	line-height: 1.1;
+	padding: 2px 5px 1px;
+	white-space: nowrap;
+	-moz-box-sizing: border-box;
+	     box-sizing: border-box;
+	background: rgba(255, 255, 255, 0.8);
+	text-shadow: 1px 1px #fff;
+	}
+.leaflet-control-scale-line:not(:first-child) {
+	border-top: 2px solid #777;
+	border-bottom: none;
+	margin-top: -2px;
+	}
+.leaflet-control-scale-line:not(:first-child):not(:last-child) {
+	border-bottom: 2px solid #777;
+	}
+
+.leaflet-touch .leaflet-control-attribution,
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	box-shadow: none;
+	}
+.leaflet-touch .leaflet-control-layers,
+.leaflet-touch .leaflet-bar {
+	border: 2px solid rgba(0,0,0,0.2);
+	background-clip: padding-box;
+	}
+
+
+/* popup */
+
+.leaflet-popup {
+	position: absolute;
+	text-align: center;
+	margin-bottom: 20px;
+	}
+.leaflet-popup-content-wrapper {
+	padding: 1px;
+	text-align: left;
+	border-radius: 12px;
+	}
+.leaflet-popup-content {
+	margin: 13px 24px 13px 20px;
+	line-height: 1.3;
+	font-size: 13px;
+	font-size: 1.08333em;
+	min-height: 1px;
+	}
+.leaflet-popup-content p {
+	margin: 17px 0;
+	margin: 1.3em 0;
+	}
+.leaflet-popup-tip-container {
+	width: 40px;
+	height: 20px;
+	position: absolute;
+	left: 50%;
+	margin-top: -1px;
+	margin-left: -20px;
+	overflow: hidden;
+	pointer-events: none;
+	}
+.leaflet-popup-tip {
+	width: 17px;
+	height: 17px;
+	padding: 1px;
+
+	margin: -10px auto 0;
+	pointer-events: auto;
+
+	-webkit-transform: rotate(45deg);
+	   -moz-transform: rotate(45deg);
+	    -ms-transform: rotate(45deg);
+	        transform: rotate(45deg);
+	}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+	background: white;
+	color: #333;
+	box-shadow: 0 3px 14px rgba(0,0,0,0.4);
+	}
+.leaflet-container a.leaflet-popup-close-button {
+	position: absolute;
+	top: 0;
+	right: 0;
+	border: none;
+	text-align: center;
+	width: 24px;
+	height: 24px;
+	font: 16px/24px Tahoma, Verdana, sans-serif;
+	color: #757575;
+	text-decoration: none;
+	background: transparent;
+	}
+.leaflet-container a.leaflet-popup-close-button:hover,
+.leaflet-container a.leaflet-popup-close-button:focus {
+	color: #585858;
+	}
+.leaflet-popup-scrolled {
+	overflow: auto;
+	}
+
+.leaflet-oldie .leaflet-popup-content-wrapper {
+	-ms-zoom: 1;
+	}
+.leaflet-oldie .leaflet-popup-tip {
+	width: 24px;
+	margin: 0 auto;
+
+	-ms-filter: "progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678)";
+	filter: progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678);
+	}
+
+.leaflet-oldie .leaflet-control-zoom,
+.leaflet-oldie .leaflet-control-layers,
+.leaflet-oldie .leaflet-popup-content-wrapper,
+.leaflet-oldie .leaflet-popup-tip {
+	border: 1px solid #999;
+	}
+
+
+/* div icon */
+
+.leaflet-div-icon {
+	background: #fff;
+	border: 1px solid #666;
+	}
+
+
+/* Tooltip */
+/* Base styles for the element that has a tooltip */
+.leaflet-tooltip {
+	position: absolute;
+	padding: 6px;
+	background-color: #fff;
+	border: 1px solid #fff;
+	border-radius: 3px;
+	color: #222;
+	white-space: nowrap;
+	-webkit-user-select: none;
+	-moz-user-select: none;
+	-ms-user-select: none;
+	user-select: none;
+	pointer-events: none;
+	box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+	}
+.leaflet-tooltip.leaflet-interactive {
+	cursor: pointer;
+	pointer-events: auto;
+	}
+.leaflet-tooltip-top:before,
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	position: absolute;
+	pointer-events: none;
+	border: 6px solid transparent;
+	background: transparent;
+	content: "";
+	}
+
+/* Directions */
+
+.leaflet-tooltip-bottom {
+	margin-top: 6px;
+}
+.leaflet-tooltip-top {
+	margin-top: -6px;
+}
+.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-top:before {
+	left: 50%;
+	margin-left: -6px;
+	}
+.leaflet-tooltip-top:before {
+	bottom: 0;
+	margin-bottom: -12px;
+	border-top-color: #fff;
+	}
+.leaflet-tooltip-bottom:before {
+	top: 0;
+	margin-top: -12px;
+	margin-left: -6px;
+	border-bottom-color: #fff;
+	}
+.leaflet-tooltip-left {
+	margin-left: -6px;
+}
+.leaflet-tooltip-right {
+	margin-left: 6px;
+}
+.leaflet-tooltip-left:before,
+.leaflet-tooltip-right:before {
+	top: 50%;
+	margin-top: -6px;
+	}
+.leaflet-tooltip-left:before {
+	right: 0;
+	margin-right: -12px;
+	border-left-color: #fff;
+	}
+.leaflet-tooltip-right:before {
+	left: 0;
+	margin-left: -12px;
+	border-right-color: #fff;
+	}
+
+/* Printing */
+
+@media print {
+	/* Prevent printers from removing background-images of controls. */
+	.leaflet-control {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+		}
+	}
+
+.leaflet-cluster-anim .leaflet-marker-icon, .leaflet-cluster-anim .leaflet-marker-shadow {
+	-webkit-transition: -webkit-transform 0.3s ease-out, opacity 0.3s ease-in;
+	-moz-transition: -moz-transform 0.3s ease-out, opacity 0.3s ease-in;
+	-o-transition: -o-transform 0.3s ease-out, opacity 0.3s ease-in;
+	transition: transform 0.3s ease-out, opacity 0.3s ease-in;
+}
+
+.leaflet-cluster-spider-leg {
+	/* stroke-dashoffset (duration and function) should match with leaflet-marker-icon transform in order to track it exactly */
+	-webkit-transition: -webkit-stroke-dashoffset 0.3s ease-out, -webkit-stroke-opacity 0.3s ease-in;
+	-moz-transition: -moz-stroke-dashoffset 0.3s ease-out, -moz-stroke-opacity 0.3s ease-in;
+	-o-transition: -o-stroke-dashoffset 0.3s ease-out, -o-stroke-opacity 0.3s ease-in;
+	transition: stroke-dashoffset 0.3s ease-out, stroke-opacity 0.3s ease-in;
+}
+
+#map{height:min(72vh,760px);min-height:420px;background:#e7e7e5}
+.mapbar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--rule2);font-size:13px}
+.mapbar .grp{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.mapbar .grp>span{font:400 11.5px var(--f-body);text-transform:uppercase;letter-spacing:.03em;color:var(--dark);margin-right:2px}
+.mapbar select{width:auto;padding:4px 6px;font-size:13px}
+.mapbar label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+#map .bml{white-space:nowrap;font:11px Arial,sans-serif;color:#4b4d4f;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+#map .bml i{display:inline-block;width:5px;height:5px;border-radius:50%;background:#616365;margin-right:4px;vertical-align:1px}
+#map .bml.big{font-size:12.5px;font-weight:bold;color:#2e3032}
+#map .bml.sub{color:#7d7f81;font-size:10.5px}
+#map .bml.peak{color:#7a6a3a;font-size:10.5px}
+#map .bml.rng{color:#8a7d55;letter-spacing:2px;text-transform:uppercase;font-size:10.5px}
+#mapnote{display:none;padding:9px 14px;background:var(--hi);border-left:4px solid var(--green);font-size:13.5px;border-bottom:1px solid var(--rule2)}
+.leaflet-popup-content{margin:12px 14px;font:13.5px/1.4 var(--f-body);min-width:230px}
+.leaflet-popup-content h4{font:400 16px/1 var(--f-disp);text-transform:uppercase;color:#616365;margin:0 0 4px}
+.leaflet-popup-content-wrapper{border-radius:0}
+.pp .sm{color:#747678;font-size:12.5px}
+.pp dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0}
+.pp dt{font:400 11px/1.7 var(--f-body);text-transform:uppercase;color:#69be28}
+.pp dd{margin:0}
+.pp a,#det a{color:#3f7a16;text-decoration:underline}
+.pp button{margin-top:10px;font:400 12px var(--f-body);text-transform:uppercase;letter-spacing:.03em;background:#616365;color:#fff;border:0;padding:7px 10px;border-radius:0;cursor:pointer}
+.clu{border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 12px var(--f-body);color:#fff;border:2px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.leaflet-tooltip{font:12.5px var(--f-body);color:#616365;border-radius:0}
+.leaflet-container{font-family:var(--f-body)}
+
+@media (max-width:900px){
+  header.tb{grid-template-columns:1fr} .tbmeta{grid-template-columns:repeat(2,auto);border-left:0;border-top:1.5px solid var(--ink)}
+  .main{grid-template-columns:1fr} aside{position:static;max-height:none}
+  #det{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* AR camera view */
+.chip.arb{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+#ar{position:fixed;inset:0;z-index:4000;background:#0b1620;color:#fff;font:500 15px -apple-system,system-ui,Arial,sans-serif;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
+#ar[hidden],#ar [hidden]{display:none!important}
+#arcam,#arov{position:absolute;inset:0;width:100%;height:100%}
+#arcam{object-fit:cover;background:#0b1620}
+#artop{position:absolute;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 12px 10px;background:rgba(8,12,16,.66);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+#artop b{font-size:17px}#arstat{flex-basis:100%;font-size:12.5px;opacity:.9;order:5}
+#ar button,#ar select{font:600 15px -apple-system,system-ui,Arial,sans-serif;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:10px;min-height:44px;padding:0 12px;cursor:pointer}
+#ar select{font-size:16px;width:auto;min-width:96px}#ar select option{color:#000}
+#arx{margin-left:auto}
+#arcal{position:absolute;right:10px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 8px);display:flex;gap:6px}
+#arcal button{min-width:44px;padding:0;font-size:14px}
+#armsg{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(10px,env(safe-area-inset-top)) + 92px);width:min(92%,560px);background:rgba(180,50,40,.92);padding:9px 13px;border-radius:10px;font-size:14px;line-height:1.4}
+#armsg a{color:#fff;text-decoration:underline}
+#arintro{position:absolute;inset:0;overflow:auto;background:#2e3032;padding:max(22px,env(safe-area-inset-top)) 20px max(22px,env(safe-area-inset-bottom))}
+#arintro h2{font:700 30px/1.1 Arial,sans-serif;margin:10px 0 10px}#arintro p{color:#d5d6d2;line-height:1.5;max-width:60ch;margin:8px 0}
+#arintro .big{font-size:22px;color:#fff}#arintro .big b{color:var(--green)}
+#arintro .go{background:var(--green);border-color:var(--green);width:100%;max-width:440px;min-height:56px;font-size:19px;margin:14px 0 10px}
+#arintro .sm{font-size:13px;color:#b9bbbc}
+#arcard{position:absolute;left:10px;right:10px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 64px);max-width:540px;margin:0 auto;background:#121619;box-shadow:0 4px 18px rgba(0,0,0,.5);border-left:5px solid var(--green);padding:12px 14px;border-radius:6px}
+#arcard h3{margin:0;font-size:18px}#arcard .d{margin:2px 0 8px;color:var(--green);font-weight:700}
+#arcard .g{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:13.5px}#arcard .g span{display:block;font-size:11px;opacity:.7;text-transform:uppercase;letter-spacing:.04em}
+#arcard .b{display:flex;gap:8px;margin-top:10px}#arcard .b button{flex:1}
+</style>
+
+<div class="wrap">
+<header class="tb">
+  <svg class="logo" viewBox="3.3 4.5 170.5 54.5" role="img" aria-label="WMK Architecture"><path d="M 43.320312 4.511719 L 43.320312 34.292969 L 39.429688 28.90625 L 33.785156 21.089844 C 31.996094 18.613281 29.074219 18.613281 27.28125 21.089844 L 21.640625 28.90625 L 17.753906 34.292969 L 17.753906 4.511719 L 3.324219 4.511719 L 3.324219 58.933594 L 13.585938 58.933594 C 16.613281 58.933594 18.847656 57.414062 20.191406 55.554688 L 30.535156 41.230469 L 40.878906 55.554688 C 42.21875 57.414062 44.457031 58.933594 47.488281 58.933594 L 57.746094 58.933594 L 57.746094 4.511719 Z"/><path d="M 105.515625 4.511719 C 102.484375 4.511719 100.253906 6.03125 98.910156 7.890625 L 88.566406 22.21875 L 78.222656 7.890625 C 76.875 6.03125 74.644531 4.511719 71.609375 4.511719 L 61.355469 4.511719 L 61.355469 58.9375 L 75.78125 58.9375 L 75.78125 29.15625 L 79.664062 34.535156 L 85.3125 42.355469 C 87.105469 44.832031 90.027344 44.832031 91.816406 42.359375 L 97.460938 34.535156 L 101.351562 29.15625 L 101.351562 58.9375 L 115.78125 58.9375 L 115.78125 4.511719 Z"/><path d="M 173.8125 4.511719 L 160.035156 4.511719 C 157.007812 4.511719 154.753906 6.019531 153.390625 7.863281 L 144.863281 19.398438 L 133.8125 34.351562 L 133.8125 4.511719 L 119.386719 4.511719 L 119.386719 58.9375 L 129.644531 58.9375 C 132.679688 58.9375 134.925781 57.425781 136.285156 55.582031 L 141.203125 48.875 L 144.808594 43.972656 L 155.871094 58.9375 L 173.8125 58.9375 L 153.757812 31.800781 Z"/></svg>
+  <div>
+    <h1><span class="g">NSW Later Living</span><br><span class="d">Register</span></h1>
+    <p>Every registered retirement village and Commonwealth-funded aged care home in NSW, merged into sites and sorted into opened since 2006 and operating before 2006. The pipeline adds every seniors housing State significant application, larger council DAs lodged through the Planning Portal and projects reported in The Weekly Source, including over-55s land lease communities, and every seniors housing proposal in the Housing Delivery Authority register. Filter by region, building type, operator, planning stage and club co-location.</p>
+  </div>
+  <div class="tbmeta" id="tbmeta"></div>
+</header>
+
+<div class="main">
+<aside aria-label="Filters">
+  <div class="fg"><label for="q">Search</label><input type="search" id="q" placeholder="Name, operator, suburb, architect"></div>
+  <div class="fg"><span class="lbl">Category</span><div class="chips" id="f-cat"></div></div>
+  <div class="fg"><span class="lbl">Pipeline stage</span><div class="chips" id="f-stage"></div></div>
+  <div class="fg"><span class="lbl">Pipeline route</span><div class="chips" id="f-path"></div></div>
+  <div class="fg"><label for="f-reg">Region</label><select id="f-reg"></select></div>
+  <div class="fg"><span class="lbl">Building type</span><div class="chips" id="f-bt"></div></div>
+  <div class="fg"><span class="lbl">Operator type</span><div class="chips" id="f-opt"></div></div>
+  <div class="fg"><span class="lbl">Operator size</span><div class="chips" id="f-size"></div></div>
+  <div class="fg"><label for="f-op">Operator</label><select id="f-op"></select></div>
+  <div class="fg">
+    <label class="tog"><input type="checkbox" id="f-club"> Co-located with a club (RSL, golf, bowls, leagues, workers)</label>
+    <label class="tog"><input type="checkbox" id="f-arch"> Architect recorded</label>
+    <label class="tog"><input type="checkbox" id="f-am"> Facilities recorded</label>
+    <label class="tog"><input type="checkbox" id="f-flag"> Flagged: expanded, rebuilt or still being built</label>
+  </div>
+  <button class="reset" id="reset" type="button">Clear filters</button>
+</aside>
+
+<section style="display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0">
+  <div class="panel" id="mappanel">
+    <div class="maphead"><h2>Map</h2><div class="views" id="views"></div></div>
+    <div class="mapbar">
+      <div class="grp"><span>Base map</span><select id="bm" aria-label="Base map">
+        <option value="osm">Streets (OpenStreetMap)</option><option value="topo">Topographic (Esri)</option><option value="otm">Terrain and contours (OpenTopoMap)</option><option value="sat">Satellite (Esri)</option><option value="light">Light (CARTO)</option><option value="nsw">NSW outline map (built in, works offline)</option></select></div>
+      <div class="grp"><span>Colour by</span><select id="cby" aria-label="Colour markers by"><option value="cat">Category</option><option value="bt">Building type</option><option value="opt">Operator type</option><option value="stage">Pipeline stage</option></select></div>
+      <div class="grp"><label><input type="checkbox" id="clus" checked> Group nearby sites</label><label><input type="checkbox" id="inview"> List only sites in map view</label></div>
+      <div class="grp"><button type="button" class="chip" id="fit">Fit to results</button><button type="button" class="chip" id="fs">Full screen</button><button type="button" class="chip" id="loc">My location</button><button type="button" class="chip arb" id="arbtn">AR camera view</button></div>
+    </div>
+    <div id="mapnote"></div>
+    <div id="map" role="region" aria-label="Map of filtered sites"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="panel">
+    <div class="tabhead"><h2>Schedule</h2><span class="sum" id="sum"></span></div>
+    <div class="tscroll"><table id="tbl"><thead><tr>
+      <th data-k="name">Development<span class="ar"></span></th>
+      <th data-k="op">Operator<span class="ar"></span></th>
+      <th data-k="sub">Location<span class="ar"></span></th>
+      <th data-k="bt">Type<span class="ar"></span></th>
+      <th data-k="first">Opened<span class="ar"></span></th>
+      <th data-k="ilu" class="num">ILUs<span class="ar"></span></th>
+      <th data-k="beds" class="num">Beds<span class="ar"></span></th>
+      <th data-k="am">Facilities and club<span class="ar"></span></th>
+      <th data-k="arch">Architect<span class="ar"></span></th>
+    </tr></thead><tbody id="tb"></tbody></table></div>
+    <div class="more" id="more" hidden><button type="button" id="moreb">Show 200 more</button></div>
+    <div id="det" hidden></div>
+  </div>
+</section>
+</div>
+
+<div class="notes">
+  <div><h4>Sources</h4><p>Aged care homes: AIHW GEN aged care service list at 30 June 2025 (revised January 2026, with 2024-25 Australian Government funding per home), with the 2006, 2010, 2015 and 2020 lists used to date each home. Retirement villages: NSW Fair Trading register of retirement villages (Verify NSW), October 2026, including the year built each operator reports.</p></div>
+  <div><h4>How sites are formed</h4><p>Villages and care homes run by the same operator within about 350 m are merged into one site. Bed counts are funded residential places. ILUs include serviced apartments where the register does not separate them.</p></div>
+  <div><h4>Opening year</h4><p>Villages use the year built their operator reports to Fair Trading, which for staged villages is often the newest stage rather than the opening year. Care homes are dated by the first service list they appear in, so a renamed home can look newer than it is and a rebuilt home keeps its original date. Sites with verified research use the researched year.</p></div>
+  <div><h4>Pipeline</h4><p>State significant: every application under development type Seniors Housing on the NSW Major Projects portal, read October 2026, with yields, applicant, architect and cost taken from the SEARs request, scoping report, EIS or consent. Council DAs: the NSW Planning Portal online DA data from January 2019, keeping new seniors housing, independent living and residential care applications of $5m or more or 10 or more dwellings. That data has no description, operator or bed count, and councils only moved fully onto the portal in 2021, so earlier DAs are thin. Determined means a decision was made; the data does not say approve or refuse. Withdrawn and lapsed projects are kept for context and left out of the pipeline totals. HDA: every expression of interest in the Housing Delivery Authority register whose housing type includes seniors housing (37 at November 2026). All of them sit under early planning, declared or not, because a proposal to the HDA is an early sign that a site is being worked up; the planning line shows whether it was declared, not declared or revoked. Where an HDA proposal matches a project already in the pipeline, the EOI is added to that project. Trade press: projects reported in The Weekly Source's development section from 2022, matched to the planning records where they overlap; over-55s land lease communities and community apartment projects are pipeline-only types, as built ones are not in the register.</p></div>
+  <div><h4>Facilities, clubs and architects</h4><p>Recorded only where verified from operator, architect, builder or trade sources. Confidence: H primary or architect source, M trade press or listing, L partial. A blank field means not yet researched, not none.</p></div>
+</div>
+<footer class="fb"><span><b>WMK Architecture</b><br>NSW later living market research</span><span>Data to December 2026</span></footer>
+</div>
+
+<div id="ar" hidden role="dialog" aria-label="AR camera view">
+  <video id="arcam" playsinline muted autoplay></video>
+  <svg id="arov" aria-hidden="true"></svg>
+  <div id="artop"><b>AR view</b><select id="arkm" aria-label="Show sites within"><option value="1">1 km</option><option value="2">2 km</option><option value="5">5 km</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="0">All</option></select><button type="button" id="arx">Close</button><span id="arstat"></span></div>
+  <div id="arcal"><button type="button" id="arL" aria-label="Turn labels left">◀</button><button type="button" id="ar0" aria-label="Reset compass trim">0</button><button type="button" id="arR" aria-label="Turn labels right">▶</button></div>
+  <div id="arcard" hidden></div>
+  <div id="armsg" hidden></div>
+  <div id="arintro">
+    <h2>AR camera view</h2>
+    <p class="big">Shows the <b id="arn"></b> in your current filter over the camera, with their distance from you.</p>
+    <p id="arf"></p>
+    <button type="button" class="go" id="argo">Start camera and compass</button>
+    <button type="button" id="arx2">Back to the map</button>
+    <p>Hold the phone upright in portrait and point it around. Each label sits in the direction of the site, with its distance. Tap a label for details, or Show on map. Sites outside the camera view show as arrows at the sides and as dots on the radar. Use the range menu to limit how far out sites show.</p>
+    <p class="sm">Needs permission for the camera, location and motion; nothing leaves the phone. Phone GPS is good to about 5–15 m and the compass to about 10–20°, so read a label as "over there". If labels sit to one side of a building you know, use ◀ ▶ to trim them. Works in Safari on iPhone and Chrome on Android, from the web version of this page.</p>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
+<script>
+const V="20261230",unz=b=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text()},
+get=(stem,n)=>Promise.all(Array.from({length:n},(_,i)=>fetch(`data/${stem}.${i}.txt?v=${V}`).then(r=>{if(!r.ok)throw r.status;return r.text()}))).then(a=>unz(a.join(""))).then(JSON.parse);
+window.loadBM=()=>get("bm",3);
+get("sites",3).then(d=>{window.__D=d;const sc=document.createElement("script");sc.src="app.js?v="+V;document.body.appendChild(sc)})
+ .catch(e=>{document.getElementById("tb").innerHTML='<tr><td colspan="9" style="padding:20px">The register data did not load ('+e+'). Check the connection and reload.</td></tr>'});
+</script>
