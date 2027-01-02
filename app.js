@@ -202,7 +202,7 @@ function analyse(at){ /* at: {lat,lng,name,i?,sub?,lga?,note?} */
   if(!at.sub){let b=null,bk=1e9;for(const d of D){if(!d.sub||d.approx)continue;const k=kmTo(at,d);if(k<bk){bk=k;b=d}}
     at.sub=b.sub.toUpperCase();at.lga=lgaOf(b);at.note=`Suburb and LGA are taken from the nearest register site, ${fmtKm(bk)} away. Check them.`}
   A.sub=at.sub;A.lga=at.lga;A.scope="sub";
-  $("sq").value="";$("sres").hidden=true;$("detp").hidden=true;
+  $("sq").value="";$("sres").hidden=true;$("detp").hidden=true;bndReset();
   if(document.body.dataset.tab!=="site")setTab("site");else siteDraw(true);
   $("v-site").scrollTop=0}
 function analyseSite(i){const d=D[i];analyse({lat:d.lat,lng:d.lng,name:d.name,i,sub:d.sub?d.sub.toUpperCase():"",lga:lgaOf(d),note:d.approx?"This project's location is approximate, so the distances are too.":""})}
@@ -223,6 +223,9 @@ const per1k=(n,p)=>p?n/p*1000:null;
 function ageStats(P,st){if(!P)return null;const a=PY.indexOf(2026),z=PY.length-1,o={all:P[0][a]};
   [65,75,85].forEach((g,i)=>{const r=P[i+1];o["n"+g]=r[a];o["s"+g]=P[0][a]?100*r[a]/P[0][a]:null;o["g"+g]=r[a]?100*(r[z]/r[a]-1):null;o["x"+g]=r[z]-r[a]});
   o.i65=per1k(st.ilu,o.n65);o.i75=per1k(st.ilu,o.n75);o.b75=per1k(st.beds,o.n75);o.b85=per1k(st.beds,o.n85);return o}
+/* Census, ABS estimates and boundaries load the first time a site is analysed; until then ageDraw shows the LGA projections */
+const ABSF="abs-20270102.js";
+function absLoad(){if(window.absDraw)return absDraw();if(absLoad.on)return;absLoad.on=1;const s=document.createElement("script");s.src=ABSF;s.onload=()=>{if(A.at&&document.body.dataset.tab==="site")siteDraw(false)};s.onerror=()=>{absLoad.on=0;$("sagen").textContent+=" The Census and ABS figures didn't load."};document.head.append(s)}
 function ageDraw(){
   const cols=[{h:"Suburb",v:null},{h:esc(A.lga)+" LGA",v:ageStats(POP.lga[lgaKey(A.lga)],siteStats(D.filter(inLga)))},{h:"NSW",v:ageStats(POP.nsw,NSWST)},{h:"Australia",v:null}].filter(c=>c.v||/LGA$/.test(c.h));
   const n=v=>fmt(Math.round(v)),p=v=>v.toFixed(1)+"%",g=v=>(v>0?"+":"")+Math.round(v)+"%",x=v=>(v>0?"+":"")+n(v),r=v=>v.toFixed(v<10?1:0);
@@ -238,8 +241,8 @@ function siteDraw(fit){
   SIG="";updateMarkers(siteSet());
   if(PINM){MAP.removeLayer(PINM);PINM=null}
   if(!has)return;
-  const at=A.at;
-  if(MAP)PINM=L.marker([at.lat,at.lng],{icon:L.divIcon({className:"",html:'<div class="spin"></div>',iconSize:[26,26],iconAnchor:[13,13]}),interactive:false,zIndexOffset:2000}).addTo(MAP);
+  const at=A.at;bndDraw(false);
+  if(MAP&&!A.lots.length)PINM=L.marker([at.lat,at.lng],{icon:L.divIcon({className:"",html:'<div class="spin"></div>',iconSize:[26,26],iconAnchor:[13,13]}),interactive:false,zIndexOffset:2000}).addTo(MAP);
   const so=SUBS[A.sub];
   $("sname").textContent=at.name;$("snote").textContent=at.note||"";$("snote").hidden=!at.note;
   $("ssub").value=A.sub;$("slga").value=A.lga;
@@ -254,7 +257,7 @@ function siteDraw(fit){
     <tr class="grp"><th colspan="4">Operating now</th></tr>${row("Sites","sites")}${row("ILUs","ilu")}${row("Care beds","beds")}${row("Average ILUs per village","aIlu")}${row("Average beds per care home","aBeds")}${row("Opened since 2006","neu",p)}${row("Not-for-profit","nfp",p)}
     <tr class="grp"><th colspan="4">Pipeline</th></tr>${row("Projects","pp")}${row("Homes","pIlu")}${row("Care beds","pBeds")}${row("Homes against existing ILUs","gIlu",p)}${row("Beds against existing beds","gBeds",p)}</tbody>`;
   $("sfn").textContent="Includes the selected site if it is in the register."+(l.blank?` ${l.blank} of the ${l.pp} pipeline projects in the LGA ${l.blank===1?"has":"have"} no homes or beds recorded, so the pipeline is understated. A dash means not recorded.`:"");
-  ageDraw();
+  ageDraw();absLoad();
   document.querySelectorAll("#sseg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===A.scope));
   $("ssegs").textContent=(so?so.name:A.sub)+(A.near.size?" + "+A.near.size:"");$("ssegl").textContent=A.lga+" LGA";
   const F=siteSet().filter(d=>D[at.i]!==d).map(d=>({d,i:D.indexOf(d),k:kmTo(at,d)})).sort((a,b)=>a.k-b.k);
@@ -285,6 +288,117 @@ function siteInit(){
   $("sseg").onclick=e=>{const b=e.target.closest("button");if(b){A.scope=b.dataset.s;siteDraw(true)}};
   $("slist").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.sel=+b.dataset.i;showDet();mark(S.sel)};
   $("detan").onclick=()=>{const i=S.sel;closeDet();analyseSite(i)}}
+/* ---------- Site boundary: address, pin or Lot/DP to lots in the NSW cadastre ----------
+   Source: NSW Spatial Services public map services (property addresses, property to lot list, lot shapes). */
+const lotFind=(()=>{
+const SVC="https://maps.six.nsw.gov.au/arcgis/rest/services/public/";
+const qy=async(u,p)=>{const r=await fetch(SVC+u+"/query",{method:"POST",signal:AbortSignal.timeout(20000),body:new URLSearchParams({f:"json",returnGeometry:false,...p})});const j=await r.json();if(j.error)throw Error(j.error.message||"The map service refused the request");return j.features.map(f=>({...f.attributes,g:f.geometry&&f.geometry.rings}))};
+const ST={RD:"ROAD",ST:"STREET",STR:"STREET",AVE:"AVENUE",AV:"AVENUE",DR:"DRIVE",DRV:"DRIVE",HWY:"HIGHWAY",PDE:"PARADE",PL:"PLACE",CRES:"CRESCENT",CR:"CRESCENT",CL:"CLOSE",CT:"COURT",CCT:"CIRCUIT",LN:"LANE",TCE:"TERRACE",BVD:"BOULEVARD",BLVD:"BOULEVARD",GR:"GROVE",GV:"GROVE",PKWY:"PARKWAY",ESP:"ESPLANADE",CIR:"CIRCLE",SQ:"SQUARE"};
+const TY=new Set([...Object.values(ST),"WAY","WALK","RISE","GARDENS","GLEN","GLADE","VIEW","ROW","MEWS","PATH","RIDGE","LOOP","PASS","POINT","CROSSING","CHASE","BOULEVARDE","ROADWAY","GATEWAY","PARKWAY","PROMENADE","MALL","OUTLOOK","VISTA","RUN","LINK","QUAY","CIRCUIT","CIRCLE","CRESCENT","TRAIL","BEND","RETREAT","HILL","GREEN","CORSO","END","ARCADE","DRIVEWAY","WHARF","PLAZA","APPROACH","PARK"]);
+const q=s=>"'"+s.replace(/'/g,"''")+"'",inl=a=>"("+a.map(q).join(",")+")";
+/* text to a list of {nums,street,sub} and {lot,sec,plan} */
+function parse(text,defSub){
+  let t=" "+text.toUpperCase().replace(/\u2013|\u2014/g,"-").replace(/\./g," ")+" ";
+  t=t.replace(/\bNEW SOUTH WALES\b|\bNSW\b|\bAUSTRALIA\b/g," ").replace(/\b2\d{3}\s*(?=$|[,;\n])/g," ").replace(/(\d[A-Z]?)\s*(?:-|\bTO\b)\s*(\d)/g,"$1-$2").replace(/&|\bAND\b/g,",");
+  const A=[],L=[],subs=[];let pend=[];
+  for(let s of t.split(/[,;\n]/)){s=s.replace(/\s+/g," ").trim();if(!s)continue;
+    let m=null;m=s.match(/^(?:LOTS?\s*)?(?:(\w+)\s*[\/ ]\s*)?(?:SEC(?:TION)?\s*)?(?:(\w*)\s*[\/ ]\s*)?(?:IN\s+)?(DP|SP)\s*(\d+)$/)||s.match(/^(?:LOT\s*)?(\w+)\/()()(\d{4,})$/);
+    if(m){const plan=(m[3]||"DP")+m[4];pend.forEach(n=>L.push([n,"",plan]));pend=[];L.push([m[1]||"",m[2]||"",plan]);continue}
+    if(m=s.match(/^(?:LOTS?\s*)?(\d+[A-Z]?(?:-\d+[A-Z]?)?|[A-Z])$/)){pend.push(m[1]);continue}
+    if(m=s.match(/^(?:(?:UNIT|SUITE|SHOP)?\s*\w+\s*\/\s*)?(\d+[A-Z]?(?:-\d+[A-Z]?)?)\s+(.+)$/)){const w=m[2].split(" ");let k=-1;
+      const strong=new Set(Object.values(ST)),hit=f=>w.findIndex((x,i)=>i>0&&f(ST[x]||x));k=hit(x=>strong.has(x));if(k<0)k=hit(x=>TY.has(x));
+      let street,sub="";
+      if(k<0&&/^THE /.test(m[2])){street=w.slice(0,2).join(" ");sub=w.slice(2).join(" ")}
+      else if(k<0){street=m[2]}
+      else{if(["NORTH","SOUTH","EAST","WEST"].includes(w[k+1]))street=[...w.slice(0,k),ST[w[k]]||w[k],w[k+1]].join(" "),sub=w.slice(k+2).join(" ");else street=[...w.slice(0,k),ST[w[k]]||w[k]].join(" "),sub=w.slice(k+1).join(" ")}
+      A.push({nums:[...pend,m[1]],street,sub});pend=[];continue}
+    subs.push(s)}
+  const last=subs[subs.length-1]||"";A.forEach((a,i)=>{a.sub=a.sub||A.slice(i).map(x=>x.sub).find(Boolean)||last||(defSub||"").toUpperCase()});
+  return{A,L,none:!A.length&&!L.length}}
+/* 10-20 covers every number on that side of the street, with letters and joined numbers such as 12-14 */
+function forms(n){const m=n.match(/^(\d+)([A-Z]?)(?:-(\d+)([A-Z]?))?$/),a=+m[1],b=m[3]?+m[3]:a,o=new Set([n]);
+  if(!m[3]||b<=a||b-a>150)return[n];const st=(b-a)%2?1:2;
+  for(let i=a;i<=b;i+=st){["","A","B","C","D","E"].forEach(x=>o.add(i+x));for(let j=i+1;j<=Math.min(b,i+12);j++)["","A","B"].forEach(x=>o.add(i+"-"+j+x))}return[...o]}
+const LAY=[4,3,2,1];
+async function props(where,extra={}){for(const l of LAY){const r=await qy("NSW_Property/MapServer/"+l,{where,outFields:"propid,address",returnDistinctValues:!extra.geometry,...extra});if(r.length)return r}return[]}
+const areaOf=g=>{const a=g[0][0][1]*Math.PI/180,kx=111320*Math.cos(a)*1.00112,ky=110915;let t=0;g.forEach(r=>{for(let i=0;i<r.length-1;i++)t+=(r[i][0]-g[0][0][0])*kx*(r[i+1][1]-g[0][0][1])*ky-(r[i+1][0]-g[0][0][0])*kx*(r[i][1]-g[0][0][1])*ky});return Math.abs(t/2)};
+/* matched on lot and plan only: also matching on cadid makes the service take 15 seconds or more */
+async function shapes(ids){if(!ids.length)return[];
+  return qy("NSW_Cadastre/MapServer/9",{where:"lotidstring IN "+inl(ids),returnGeometry:true,outSR:4326,geometryPrecision:7,outFields:"lotidstring,cadid,planlotarea,planlotareaunits"})}
+async function byProps(P){const ids=[...new Set(P.map(p=>p.propid))];if(!ids.length)return[];
+  const pl=await qy("NSW_Property/MapServer/5",{where:"propid IN ("+ids.join()+")",outFields:"propid,cadid,lotnumber,sectionnumber,planlabel,enddate"});
+  const live=pl.filter(l=>l.planlabel&&(!l.enddate||l.enddate>Date.now())),key=l=>/^SP/.test(l.planlabel)?"//"+l.planlabel:[l.lotnumber||"",l.sectionnumber||"",l.planlabel].join("/");
+  const S=await shapes([...new Set(live.map(key))]);
+  return S.map(s=>{const pr=new Set(live.filter(l=>key(l)===s.lotidstring||l.cadid===s.cadid).map(l=>l.propid));
+    return{...s,addr:[...new Set(P.filter(p=>pr.has(p.propid)).map(p=>p.address))].filter((a,i,z)=>!/^\w+\//.test(a)||z.every(x=>/^\w+\//.test(x))).slice(0,3)}})}
+const out=S=>{const m=new Map();S.forEach(s=>{if(s.g&&!m.has(s.lotidstring))m.set(s.lotidstring,{id:s.lotidstring,name:s.lotidstring.replace(/^(\w*)\/(\w*)\/(.+)$/,(x,a,b,c)=>(a?"Lot "+a+" ":"")+(b?"Section "+b+" ":"")+c.replace(/^(\D+)/,"$1 ")),addr:(s.addr||[]).filter(Boolean),area:Math.round(areaOf(s.g)),rings:s.g})});return[...m.values()]};
+async function named(s){if(!s.length)return s;const pl=await qy("NSW_Property/MapServer/5",{where:"cadid IN ("+s.map(x=>x.cadid).join()+")",outFields:"propid,cadid"}),pi=[...new Set(pl.map(x=>x.propid))],P=pi.length?await props("propid IN ("+pi.join()+")"):[];
+  s.forEach(x=>{const o=pl.filter(y=>y.cadid===x.cadid).map(y=>y.propid);x.addr=[...new Set(P.filter(y=>o.includes(y.propid)).map(y=>y.address))].filter(y=>!/^\w+\//.test(y)).slice(0,3)});return s}
+async function find({text="",lat,lng,sub,one}){
+  const miss=[],sugg=[];let S=[];
+  const spot={geometry:lng+","+lat,geometryType:"esriGeometryPoint",inSR:4326,spatialRel:"esriSpatialRelIntersects"},lotAt=()=>qy("NSW_Cadastre/MapServer/9",{...spot,returnGeometry:true,outSR:4326,geometryPrecision:7,outFields:"lotidstring,cadid"}).then(named);
+  if(one)return{lots:out(await lotAt()),miss,sugg};
+  if(!text.trim()){ /* every lot of the property the pin stands on */
+    const P=await props("1=1",spot);S=await byProps(P.filter(p=>p.address||P.length===1));
+    if(!S.length)S=await lotAt();
+    return{lots:out(S),miss,sugg}}
+  const p=parse(text,sub);if(p.none)return{lots:[],miss:[text.trim()],sugg};
+  for(const a of p.A)for(const n of a.nums){const tail=" "+a.street+(a.sub?" "+a.sub:""),one=n+tail;
+    let P=a.sub?await props("address="+q(one)):[];
+    if(!P.length&&a.sub){const f=forms(n);if(f.length>1)P=await props("address IN "+inl(f.map(x=>x+tail)))}
+    const s=await byProps(P);if(s.length){S.push(...s);continue}
+    miss.push(one);const g=await props("address LIKE "+q(n+" "+a.street+"%"));[...new Set(g.map(x=>x.address))].slice(0,6).forEach(x=>{if(x!==one)sugg.push(x)})}
+  if(p.L.length){const ids=p.L.map(l=>l.join("/")),s=await shapes(ids);ids.forEach(i=>{if(!s.some(x=>x.lotidstring===i))miss.push(i.replace(/^\/\//,"").replace("//"," / "))});
+    await named(s);S.push(...s)}
+  return{lots:out(S),miss,sugg}}
+return Object.assign(find,{parse,forms})})();
+const tCase=s=>s.toLowerCase().replace(/(^|[ -])\w/g,c=>c.toUpperCase()).replace(/\d+[a-z]\b/g,c=>c.toUpperCase());
+/* middle of a lot by area, so a battle-axe handle doesn't pull the label off the block */
+function lotMid(r){const o=r[0];let a=0,x=0,y=0;for(let i=0;i<r.length-1;i++){const p=[r[i][0]-o[0],r[i][1]-o[1]],q=[r[i+1][0]-o[0],r[i+1][1]-o[1]],k=p[0]*q[1]-q[0]*p[1];a+=k;x+=(p[0]+q[0])*k;y+=(p[1]+q[1])*k}return[o[1]+y/(3*a),o[0]+x/(3*a)]}
+/* outer edge of a group of lots: edges shared by two lots cancel out */
+function lotEdge(lots){const o=lots[0].rings[0][0],kx=111320*Math.cos(o[1]*Math.PI/180),ky=110950,V=[],id=c=>{const x=(c[0]-o[0])*kx,y=(c[1]-o[1])*ky;let i=V.findIndex(v=>Math.abs(v[0]-x)<.15&&Math.abs(v[1]-y)<.15);if(i<0)i=V.push([x,y,c])-1;return i},E=new Map();
+  const R=lots.flatMap(l=>l.rings.map(r=>r.map(id)));
+  R.forEach(r=>{for(let i=0;i<r.length-1;i++){const a=V[r[i]],b=V[r[i+1]],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<.01)continue;
+    const on=V.map((v,k)=>{const t=((v[0]-a[0])*dx+(v[1]-a[1])*dy)/L;return[k,t,Math.abs((v[0]-a[0])*dy-(v[1]-a[1])*dx)/L]}).filter(q=>q[2]<.15&&q[1]>.1&&q[1]<L-.1).sort((p,q)=>p[1]-q[1]).map(q=>q[0]),c=[r[i],...on,r[i+1]];
+    for(let j=0;j<c.length-1;j++){const k=c[j]<c[j+1]?c[j]+"_"+c[j+1]:c[j+1]+"_"+c[j];E.set(k,(E.get(k)||0)+1)}}});
+  const keep=[...E].filter(e=>e[1]===1).map(e=>e[0].split("_").map(Number)),par={},f=x=>{while((par[x]??=x)!==x)x=par[x];return x};keep.forEach(([a,b])=>par[f(a)]=f(b));
+  return{lines:keep.map(e=>e.map(i=>[V[i][2][1],V[i][2][0]])),parts:new Set(keep.map(e=>f(e[0]))).size}}
+/* ---------- Site boundary in the Site analysis tab. Held in this tab only, never saved ---------- */
+let BND=null,bndBusy=0;
+const bndHome=()=>{if(A.home){A.at.lat=A.home[0];A.at.lng=A.home[1];A.home=null}};
+function bndReset(){A.lots=[];A.home=null;A.addlot=false;bndBusy++;document.body.classList.remove("lotting");const d=D[A.at.i],t=d&&/^\s*(\d|lot)/i.test(d.addr||"")?d.addr:"";$("sbq").value=t;$("sbn").innerHTML="";$("sbp").innerHTML=""}
+function bndDraw(fit){
+  if(BND){MAP.removeLayer(BND);BND=null}const Z=A.lots||[],has=Z.length>0;
+  $("sbx").hidden=!has;$("sbadd").setAttribute("aria-pressed",String(!!A.addlot));document.body.classList.toggle("lotting",!!A.addlot);
+  if(!has){$("sblist").innerHTML="";return}
+  const e=lotEdge(Z),ar=Z.reduce((a,l)=>a+l.area,0);
+  $("sblist").innerHTML=`<p><b>${Z.length} lot${Z.length===1?"":"s"}, about ${fmt(ar)} m²</b>${ar>=10000?` (${(ar/1e4).toFixed(2)} ha)`:""}${e.parts>1?`. In ${e.parts} separate pieces: check for a missing lot.`:""}</p><ul>${Z.map((l,i)=>`<li><span><b>${esc(l.name)}</b><span class="sm">${esc(l.addr.map(tCase).join(", ")||"No street address")}</span></span><em>${fmt(l.area)} m²</em><button type="button" data-x="${i}" aria-label="Remove ${esc(l.name)}">×</button></li>`).join("")}</ul>`;
+  if(!MAP)return;
+  BND=L.layerGroup([...Z.map(l=>L.polygon(l.rings.map(r=>r.map(c=>[c[1],c[0]])),{color:"#e8731c",weight:1,fillColor:"#e8731c",fillOpacity:.2,interactive:false})),L.polyline(e.lines,{color:"#c9560a",weight:4,interactive:false})]);
+  if(Z.length<=40)Z.forEach(l=>{BND.addLayer(L.marker(lotMid(l.rings[0]),{interactive:false,icon:L.divIcon({className:"lotl",html:`<span>${esc(l.id.replace(/^\/\//,"").replace("//","/"))}</span>`,iconSize:[0,0]})}))});
+  BND.addTo(MAP);const z=()=>document.body.classList.toggle("lotz",MAP.getZoom()>=18);MAP.off("zoomend",bndDraw.z);bndDraw.z=z;MAP.on("zoomend",z);z();
+  if(fit){MAP.invalidateSize();MAP.fitBounds(L.latLngBounds(Z.flatMap(l=>l.rings[0].map(c=>[c[1],c[0]]))).pad(.25),{maxZoom:18,animate:false})}}
+/* distances run from the middle of the boundary once there is one */
+function bndSet(Z,fit){A.lots=Z;if(!Z.length)bndHome();else{if(!A.home)A.home=[A.at.lat,A.at.lng];const P=Z.flatMap(l=>l.rings[0]),X=P.map(c=>c[0]),Y=P.map(c=>c[1]);A.at.lat=(Math.min(...Y)+Math.max(...Y))/2;A.at.lng=(Math.min(...X)+Math.max(...X))/2}
+  siteDraw(false);bndDraw(fit)}
+async function bndFind(o,add){const me=++bndBusy;$("sbn").textContent="Looking up the lots…";$("sbp").innerHTML="";
+  try{const r=await lotFind(o);if(me!==bndBusy)return;
+    const num=l=>(l.addr[0]||"~").replace(/^(\d+)(\S*) (.*)$/,(m,n,x,s)=>s+" "+n.padStart(6,"0")+x);r.lots.sort((a,b)=>num(a)<num(b)?-1:1);
+    const Z=add?[...A.lots]:[];r.lots.forEach(l=>{const i=Z.findIndex(z=>z.id===l.id);if(i<0)Z.push(l);else if(o.one)Z.splice(i,1)});
+    $("sbn").textContent=r.miss.length?"Not found: "+r.miss.map(x=>/[DS]P\d/.test(x)?x:tCase(x)).join("; ")+(r.sugg.length?". Did you mean:":". Check the spelling and suburb, or add the lot from the map."):r.lots.length?"":"No lot found there.";
+    $("sbp").innerHTML=[...new Set(r.sugg)].map(x=>`<button type="button" class="plain">${esc(tCase(x))}</button>`).join("");
+    /* a pin only guesses its suburb; a street address states it */
+    if(A.at.i==null&&!o.one){const u=Object.keys(SUBS).filter(k=>Z.some(l=>l.addr.some(a=>a.endsWith(" "+k)))).sort((a,b)=>b.length-a.length)[0];if(u&&u!==A.sub){A.sub=u;A.near.delete(u);const g=SUBS[u].lgas;if(!g[A.lga])A.lga=Object.entries(g).sort((a,b)=>b[1]-a[1])[0][0];A.at.note="Suburb taken from the address. Check the LGA."}}
+    if(r.lots.length||!add&&!r.miss.length)bndSet(Z,!o.one)}
+  catch(e){if(me===bndBusy)$("sbn").innerHTML=/github\.io$/.test(location.hostname)||location.hostname==="localhost"?"The NSW map service didn't answer. Try again in a minute.":"This preview can't reach the NSW map service. Find lots works on the web version."}}
+function bndInit(){const go=()=>bndFind({text:$("sbq").value,lat:A.at.lat,lng:A.at.lng,sub:(SUBS[A.sub]||{}).name||""});
+  $("sbgo").onclick=go;$("sbq").onkeydown=e=>{if(e.key==="Enter")go()};
+  $("sbp").onclick=e=>{const b=e.target.closest("button");if(b)bndFind({text:b.textContent},A.lots.length>0)};
+  $("sblist").onclick=e=>{const b=e.target.closest("[data-x]");if(b)bndSet(A.lots.filter((l,i)=>i!==+b.dataset.x),false)};
+  $("sbadd").onclick=()=>{A.addlot=!A.addlot;bndDraw(false);$("sbn").textContent=A.addlot?"Tap a lot on the map to add it. Tap it again to take it out.":""};
+  $("sbcl").onclick=()=>{A.addlot=false;$("sbn").textContent="";$("sbp").innerHTML="";bndSet([],false)};
+  $("sbcp").onclick=async e=>{const t=["Lot\tAddress\tArea m2 (from the cadastre)",...A.lots.map(l=>[l.name,l.addr.map(tCase).join(", "),l.area].join("\t"))].join("\n"),b=e.currentTarget;try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(x){b.textContent="Copy blocked"}setTimeout(()=>b.textContent="Copy list",2000)};
+  if(MAP)MAP.on("click",e=>{if(!A.addlot||A.pin||document.body.dataset.tab!=="site")return;bndFind({one:true,lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6)},true)})}
 /* ---------- tabs, panels and the selected site ---------- */
 let RING=null;
 function mapMsg2(h){const n=$("mapnote");n.innerHTML=`<span>${h}</span><button type="button" class="x" aria-label="Dismiss">×</button>`;n.style.display="flex";n.querySelector("button").onclick=()=>n.style.display="none"}
@@ -298,7 +412,7 @@ function setTab(t){if(!["map","list","site","about"].includes(t))t="map";const w
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===t?"page":"false"));
   if(t==="map"&&MAP)MAP.invalidateSize();
   if(t==="site"){if(MAP)MAP.invalidateSize();siteDraw(true)}
-  else if(was==="site"){A.pin=false;document.body.classList.remove("pinning");if(PINM){MAP.removeLayer(PINM);PINM=null}SIG="";render()}
+  else if(was==="site"){A.pin=A.addlot=false;document.body.classList.remove("pinning","lotting");if(window.absOff)absOff();if(BND){MAP.removeLayer(BND);BND=null}if(PINM){MAP.removeLayer(PINM);PINM=null}SIG="";render()}
   try{if(location.hash.slice(1)!==t)history.replaceState(null,"","#"+t)}catch(e){}}
 function closeDet(){S.sel=null;$("detp").hidden=true;markRows();if(RING){MAP.removeLayer(RING);RING=null}}
 function closeSheets(){document.body.classList.remove("filtering");document.querySelectorAll("details.dd[open]").forEach(d=>d.open=false)}
@@ -326,7 +440,7 @@ function uiInit(){
   if(!wide())$("key").open=false;
   addEventListener("hashchange",()=>setTab(location.hash.slice(1)));
   setTab(location.hash.slice(1)||"map")}
-init();siteInit();uiInit();
+init();siteInit();bndInit();uiInit();
 
 /* ---------- My location on the map, and the AR camera view ----------
    AR method follows AK Racing live view: rear camera behind an SVG overlay, GPS from watchPosition,
