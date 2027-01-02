@@ -292,7 +292,7 @@ function siteInit(){
    Source: NSW Spatial Services public map services (property addresses, property to lot list, lot shapes). */
 const lotFind=(()=>{
 const SVC="https://maps.six.nsw.gov.au/arcgis/rest/services/public/";
-const qy=async(u,p)=>{const r=await fetch(SVC+u+"/query",{method:"POST",signal:AbortSignal.timeout(20000),body:new URLSearchParams({f:"json",returnGeometry:false,...p})});const j=await r.json();if(j.error)throw Error(j.error.message||"The map service refused the request");return j.features.map(f=>({...f.attributes,g:f.geometry&&f.geometry.rings}))};
+const qy=async(u,p,ms=20000)=>{const r=await fetch(SVC+u+"/query",{method:"POST",signal:AbortSignal.timeout(ms),body:new URLSearchParams({f:"json",returnGeometry:false,...p})});const j=await r.json();if(j.error)throw Error(j.error.message||"The map service refused the request");return j.features.map(f=>({...f.attributes,g:f.geometry&&f.geometry.rings}))};
 const ST={RD:"ROAD",ST:"STREET",STR:"STREET",AVE:"AVENUE",AV:"AVENUE",DR:"DRIVE",DRV:"DRIVE",HWY:"HIGHWAY",PDE:"PARADE",PL:"PLACE",CRES:"CRESCENT",CR:"CRESCENT",CL:"CLOSE",CT:"COURT",CCT:"CIRCUIT",LN:"LANE",TCE:"TERRACE",BVD:"BOULEVARD",BLVD:"BOULEVARD",GR:"GROVE",GV:"GROVE",PKWY:"PARKWAY",ESP:"ESPLANADE",CIR:"CIRCLE",SQ:"SQUARE"};
 const TY=new Set([...Object.values(ST),"WAY","WALK","RISE","GARDENS","GLEN","GLADE","VIEW","ROW","MEWS","PATH","RIDGE","LOOP","PASS","POINT","CROSSING","CHASE","BOULEVARDE","ROADWAY","GATEWAY","PARKWAY","PROMENADE","MALL","OUTLOOK","VISTA","RUN","LINK","QUAY","CIRCUIT","CIRCLE","CRESCENT","TRAIL","BEND","RETREAT","HILL","GREEN","CORSO","END","ARCADE","DRIVEWAY","WHARF","PLAZA","APPROACH","PARK"]);
 const q=s=>"'"+s.replace(/'/g,"''")+"'",inl=a=>"("+a.map(q).join(",")+")";
@@ -322,9 +322,11 @@ function forms(n){const m=n.match(/^(\d+)([A-Z]?)(?:-(\d+)([A-Z]?))?$/),a=+m[1],
 const LAY=[4,3,2,1];
 async function props(where,extra={}){for(const l of LAY){const r=await qy("NSW_Property/MapServer/"+l,{where,outFields:"propid,address",returnDistinctValues:!extra.geometry,...extra});if(r.length)return r}return[]}
 const areaOf=g=>{const a=g[0][0][1]*Math.PI/180,kx=111320*Math.cos(a)*1.00112,ky=110915;let t=0;g.forEach(r=>{for(let i=0;i<r.length-1;i++)t+=(r[i][0]-g[0][0][0])*kx*(r[i+1][1]-g[0][0][1])*ky-(r[i+1][0]-g[0][0][0])*kx*(r[i][1]-g[0][0][1])*ky});return Math.abs(t/2)};
-/* matched on lot and plan only: also matching on cadid makes the service take 15 seconds or more */
-async function shapes(ids){if(!ids.length)return[];
-  return qy("NSW_Cadastre/MapServer/9",{where:"lotidstring IN "+inl(ids),returnGeometry:true,outSR:4326,geometryPrecision:7,outFields:"lotidstring,cadid,planlotarea,planlotareaunits"})}
+/* lot shapes: the WFS copy answers in a fraction of a second but also holds superseded lots, so those are dropped.
+   The display layer can stall for 20 seconds or more, so it is only the fallback */
+async function lotq(p){const f={...p,returnGeometry:true,outSR:4326,geometryPrecision:7};
+  try{return(await qy("NSW_Cadastre_WFS/MapServer/0",{...f,outFields:"lotidstring,cadid,enddate"},10000)).filter(x=>!x.enddate||x.enddate>Date.now())}catch(e){return qy("NSW_Cadastre/MapServer/9",{...f,outFields:"lotidstring,cadid"})}}
+async function shapes(ids){return ids.length?lotq({where:"lotidstring IN "+inl(ids)}):[]}
 async function byProps(P){const ids=[...new Set(P.map(p=>p.propid))];if(!ids.length)return[];
   const pl=await qy("NSW_Property/MapServer/5",{where:"propid IN ("+ids.join()+")",outFields:"propid,cadid,lotnumber,sectionnumber,planlabel,enddate"});
   const live=pl.filter(l=>l.planlabel&&(!l.enddate||l.enddate>Date.now())),key=l=>/^SP/.test(l.planlabel)?"//"+l.planlabel:[l.lotnumber||"",l.sectionnumber||"",l.planlabel].join("/");
@@ -336,7 +338,7 @@ async function named(s){if(!s.length)return s;const pl=await qy("NSW_Property/Ma
   s.forEach(x=>{const o=pl.filter(y=>y.cadid===x.cadid).map(y=>y.propid);x.addr=[...new Set(P.filter(y=>o.includes(y.propid)).map(y=>y.address))].filter(y=>!/^\w+\//.test(y)).slice(0,3)});return s}
 async function find({text="",lat,lng,sub,one}){
   const miss=[],sugg=[];let S=[];
-  const spot={geometry:lng+","+lat,geometryType:"esriGeometryPoint",inSR:4326,spatialRel:"esriSpatialRelIntersects"},lotAt=()=>qy("NSW_Cadastre/MapServer/9",{...spot,returnGeometry:true,outSR:4326,geometryPrecision:7,outFields:"lotidstring,cadid"}).then(named);
+  const spot={geometry:lng+","+lat,geometryType:"esriGeometryPoint",inSR:4326,spatialRel:"esriSpatialRelIntersects"},lotAt=()=>lotq(spot).then(named);
   if(one)return{lots:out(await lotAt()),miss,sugg};
   if(!text.trim()){ /* every lot of the property the pin stands on */
     const P=await props("1=1",spot);S=await byProps(P.filter(p=>p.address||P.length===1));
