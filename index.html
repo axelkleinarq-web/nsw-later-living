@@ -979,7 +979,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <script>
-const V="20270102d",unz=b=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text()},
+const V="20270102e",unz=b=>{const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0));return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text()},
 get=(stem,n)=>Promise.all(Array.from({length:n},(_,i)=>fetch(`data/${stem}.${i}.txt?v=${V}`).then(r=>{if(!r.ok)throw r.status;return r.text()}))).then(a=>unz(a.join(""))).then(JSON.parse);
 window.loadBM=()=>get("bm",3);
 get("sites",3).then(d=>{window.__D=d;const sc=document.createElement("script");sc.src="app.js?v="+V;document.body.appendChild(sc)})

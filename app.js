@@ -410,7 +410,7 @@ window.sitePeople=at=>{if(!window.absLocal)return null;const loc=absLocal([at]),
     reg:D.filter(d=>d.lat!=null&&!d.approx&&live(d)).map(d=>[...xy(d.lng,d.lat),isPipe(d)?1:0]).filter(p=>Math.abs(p[0])<R&&Math.abs(p[1])<R)}};
 window.siteClose=()=>{const f=$("sfull");if(f)f.remove();document.body.style.overflow="";$("sopen").focus()};
 /* ground heights take a while, so they are asked for as soon as the site's lots are found, and kept while the register is open */
-const HGT={};let ENG=null;const engine=()=>ENG??=new Promise((ok,no)=>{const s=document.createElement("script");s.src="engine.js?v=20270102d";s.onload=ok;s.onerror=()=>{ENG=null;no()};document.head.append(s)});
+const HGT={};let ENG=null;const engine=()=>ENG??=new Promise((ok,no)=>{const s=document.createElement("script");s.src="engine.js?v=20270102e";s.onload=ok;s.onerror=()=>{ENG=null;no()};document.head.append(s)});
 window.siteHeights=(la,lo)=>{const k=[la,lo].map(v=>Math.round(v/.0005)).join();return HGT[k]??=engine().then(()=>siteAccess.fetchHeights(la,lo,"https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_5M_Elevation/ImageServer/exportImage")).catch(()=>null).then(g=>{if(!g)delete HGT[k];return g})};
 const onWeb=()=>/github\.io$/.test(location.hostname)||location.hostname==="localhost";
 function siteOpen(){if(!onWeb()){$("sopn").textContent="This preview doesn't hold the street map. The full site analysis works on the web version.";return}
