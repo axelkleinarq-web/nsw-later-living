@@ -381,7 +381,7 @@ function bndDraw(fit){
   BND.addTo(MAP);const z=()=>document.body.classList.toggle("lotz",MAP.getZoom()>=18);MAP.off("zoomend",bndDraw.z);bndDraw.z=z;MAP.on("zoomend",z);z();
   if(fit){MAP.invalidateSize();MAP.fitBounds(L.latLngBounds(Z.flatMap(l=>l.rings[0].map(c=>[c[1],c[0]]))).pad(.25),{maxZoom:18,animate:false})}}
 /* distances run from the middle of the boundary once there is one */
-function bndSet(Z,fit){A.lots=Z;if(!Z.length)bndHome();else{if(!A.home)A.home=[A.at.lat,A.at.lng];const P=Z.flatMap(l=>l.rings[0]),X=P.map(c=>c[0]),Y=P.map(c=>c[1]);A.at.lat=(Math.min(...Y)+Math.max(...Y))/2;A.at.lng=(Math.min(...X)+Math.max(...X))/2}
+function bndSet(Z,fit){A.lots=Z;if(Z.length&&onWeb())setTimeout(()=>siteHeights(A.at.lat,A.at.lng),0);if(!Z.length)bndHome();else{if(!A.home)A.home=[A.at.lat,A.at.lng];const P=Z.flatMap(l=>l.rings[0]),X=P.map(c=>c[0]),Y=P.map(c=>c[1]);A.at.lat=(Math.min(...Y)+Math.max(...Y))/2;A.at.lng=(Math.min(...X)+Math.max(...X))/2}
   siteDraw(false);bndDraw(fit)}
 async function bndFind(o,add){const me=++bndBusy;$("sbn").textContent="Looking up the lots…";$("sbp").innerHTML="";
   try{const r=await lotFind(o);if(me!==bndBusy)return;
@@ -409,7 +409,11 @@ window.sitePeople=at=>{if(!window.absLocal)return null;const loc=absLocal([at]),
     map:absAreas(at,R/kx,R/ky).map(z=>({n:z.n,here:loc.gs.some(g=>g.c===z.c),s:z.v[0]>=200?100*(z.v[2]+z.v[3])/z.v[0]:null,r:z.rings.map(r=>r.map(c=>xy(...c)))})),
     reg:D.filter(d=>d.lat!=null&&!d.approx&&live(d)).map(d=>[...xy(d.lng,d.lat),isPipe(d)?1:0]).filter(p=>Math.abs(p[0])<R&&Math.abs(p[1])<R)}};
 window.siteClose=()=>{const f=$("sfull");if(f)f.remove();document.body.style.overflow="";$("sopen").focus()};
-function siteOpen(){if(!/github\.io$/.test(location.hostname)&&location.hostname!=="localhost"){$("sopn").textContent="This preview doesn't hold the street map. The full site analysis works on the web version.";return}
+/* ground heights take a while, so they are asked for as soon as the site's lots are found, and kept while the register is open */
+const HGT={};let ENG=null;const engine=()=>ENG??=new Promise((ok,no)=>{const s=document.createElement("script");s.src="engine.js?v=20270102d";s.onload=ok;s.onerror=()=>{ENG=null;no()};document.head.append(s)});
+window.siteHeights=(la,lo)=>{const k=[la,lo].map(v=>Math.round(v/.0005)).join();return HGT[k]??=engine().then(()=>siteAccess.fetchHeights(la,lo,"https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_5M_Elevation/ImageServer/exportImage")).catch(()=>null).then(g=>{if(!g)delete HGT[k];return g})};
+const onWeb=()=>/github\.io$/.test(location.hostname)||location.hostname==="localhost";
+function siteOpen(){if(!onWeb()){$("sopn").textContent="This preview doesn't hold the street map. The full site analysis works on the web version.";return}
   const at=A.at,Z=A.lots||[],adr=[...new Set(Z.flatMap(l=>l.addr.map(tCase)))];
   const wh=Z.length?(adr.length<4?adr.join(", "):$("sbq").value.trim()||adr[0]+" and others"):"",pin=/^Location -?\d/.test(at.name);
   window.SITEQ={lat:at.lat,lng:at.lng,name:pin&&wh?wh:at.name,note:pin?"":wh,lots:Z,lines:Z.length?lotEdge(Z).lines:null,people:sitePeople(at)};

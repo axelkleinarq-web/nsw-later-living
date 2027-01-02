@@ -18,10 +18,10 @@ function tiff(buf){const d=new DataView(buf),le=d.getUint16(0)===0x4949,u2=p=>d.
   else{const rs=(T[278]||[H])[0];T[273].forEach((a,k)=>{for(let y=0;y<rs&&k*rs+y<H;y++)for(let x=0;x<W;x++)o[(k*rs+y)*W+x]=g(a+(y*W+x)*bs)})}return{W,H,o}}
 /* latitude and longitude to MGA metres (Krueger series) */
 function utm(la,lo,z){const a=6378137,f=1/298.257222101,n=f/(2-f),A=a/(1+n)*(1+n*n/4+n**4/64),al=[n/2-2*n*n/3+5*n**3/16,13*n*n/48-3*n**3/5,61*n**3/240],e=2*Math.sqrt(n)/(1+n),p=la*Math.PI/180,l=(lo-(z*6-183))*Math.PI/180,s=Math.sin(p),t=Math.sinh(Math.atanh(s)-e*Math.atanh(e*s)),x=Math.atan2(t,Math.cos(l)),y=Math.atanh(Math.sin(l)/Math.sqrt(1+t*t));let N=x,E=y;for(let k=1;k<4;k++){N+=al[k-1]*Math.sin(2*k*x)*Math.cosh(2*k*y);E+=al[k-1]*Math.cos(2*k*x)*Math.sinh(2*k*y)}return[500000+.9996*A*E,1e7+.9996*A*N]}
-/* the service can take a while or drop a request, so it is asked again after 8, 20 and 40 seconds and the first answer wins */
+/* the service can take a while or drop a request, so it is asked again after 6, 15 and 30 seconds and the first answer wins */
 async function fetchHeights(la1,ln1,src){const z=Math.floor(ln1/6)+31,c=utm(la1,ln1,z).map(v=>Math.round(v/500)*500),h=1600,n=640,stop=new AbortController();
   const ask=(w,k)=>new Promise(r=>setTimeout(r,w)).then(async()=>{if(stop.signal.aborted)throw 0;const x0=c[0]-h-5*k,y1=c[1]+h,r=await fetch(src+'?'+new URLSearchParams({f:'image',bbox:[x0,y1-2*h,x0+2*h,y1].join(),bboxSR:32700+z,imageSR:32700+z,size:n+','+n,format:'tiff',pixelType:'F32'}),{signal:stop.signal});if(!r.ok)throw 0;const t=tiff(await r.arrayBuffer());if(t.W!==n)throw 0;return{z,x0,y1,px:2*h/n,...t}});
-  const end=setTimeout(()=>stop.abort(),150000);try{return await Promise.any([0,8000,20000,40000].map(ask))}catch(e){return null}finally{clearTimeout(end);stop.abort()}}
+  const end=setTimeout(()=>stop.abort(),110000);try{return await Promise.any([0,6000,15000,30000].map(ask))}catch(e){return null}finally{clearTimeout(end);stop.abort()}}
 function heights(t){const px=t.px;
   /* one cell of smoothing takes out survey noise and keeps the hills */
   const g=[.004,.054,.242,.4,.242,.054,.004],{W,H}=t,A=t.o,B=new Float32Array(W*H),C=new Float32Array(W*H),ok=v=>v>-200&&v<2400;let bad=0;for(const v of A)if(!ok(v))bad++;if(bad>A.length*.97)return null;
