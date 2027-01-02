@@ -368,7 +368,7 @@ function lotEdge(lots){const o=lots[0].rings[0][0],kx=111320*Math.cos(o[1]*Math.
 /* ---------- Site boundary in the Site analysis tab. Held in this tab only, never saved ---------- */
 let BND=null,bndBusy=0;
 const bndHome=()=>{if(A.home){A.at.lat=A.home[0];A.at.lng=A.home[1];A.home=null}};
-function bndReset(){A.lots=[];A.home=null;A.addlot=false;bndBusy++;document.body.classList.remove("lotting");const d=D[A.at.i],t=d&&/^\s*(\d|lot)/i.test(d.addr||"")?d.addr:"";$("sbq").value=t;$("sbn").innerHTML="";$("sbp").innerHTML=""}
+function bndReset(){$("sopn").textContent="";A.lots=[];A.home=null;A.addlot=false;bndBusy++;document.body.classList.remove("lotting");const d=D[A.at.i],t=d&&/^\s*(\d|lot)/i.test(d.addr||"")?d.addr:"";$("sbq").value=t;$("sbn").innerHTML="";$("sbp").innerHTML=""}
 function bndDraw(fit){
   if(BND){MAP.removeLayer(BND);BND=null}const Z=A.lots||[],has=Z.length>0;
   $("sbx").hidden=!has;$("sbadd").setAttribute("aria-pressed",String(!!A.addlot));document.body.classList.toggle("lotting",!!A.addlot);
@@ -401,6 +401,19 @@ function bndInit(){const go=()=>bndFind({text:$("sbq").value,lat:A.at.lat,lng:A.
   $("sbcl").onclick=()=>{A.addlot=false;$("sbn").textContent="";$("sbp").innerHTML="";bndSet([],false)};
   $("sbcp").onclick=async e=>{const t=["Lot\tAddress\tArea m2 (from the cadastre)",...A.lots.map(l=>[l.name,l.addr.map(tCase).join(", "),l.area].join("\t"))].join("\n"),b=e.currentTarget;try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(x){b.textContent="Copy blocked"}setTimeout(()=>b.textContent="Copy list",2000)};
   if(MAP)MAP.on("click",e=>{if(!A.addlot||A.pin||document.body.dataset.tab!=="site")return;bndFind({one:true,lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6)},true)})}
+/* ---------- Full site analysis: walking routes, catchments, footpaths, gradients, transport and 3D ----------
+   Opens site.html over the register. The site is handed over in the page, never in an address. */
+window.sitePeople=at=>{if(!window.absLocal)return null;const loc=absLocal([at]),lg=absLga(A.lga);if(!loc||!lg)return null;
+  const fp=p=>p&&[0,1,2,3].map(i=>p[i][1]).concat([0,1,2,3].map(i=>p[i][4])),kx=111320*Math.cos(at.lat*Math.PI/180),ky=110950,R=7000,xy=(x,y)=>[Math.round((x-at.lng)*kx),Math.round((at.lat-y)*ky)];
+  return{names:loc.names,wide:loc.wide,lga:A.lga,cols:[absCalc(loc.v,loc.pr,siteStats(loc.sites)),absCalc(lg[1],fp(POP.lga[lgaKey(A.lga)]),siteStats(D.filter(inLga))),absCalc(ABS.p.nsw,fp(POP.nsw),NSWST),absCalc(ABS.p.aus)],
+    map:absAreas(at,R/kx,R/ky).map(z=>({n:z.n,here:loc.gs.some(g=>g.c===z.c),s:z.v[0]>=200?100*(z.v[2]+z.v[3])/z.v[0]:null,r:z.rings.map(r=>r.map(c=>xy(...c)))})),
+    reg:D.filter(d=>d.lat!=null&&!d.approx&&live(d)).map(d=>[...xy(d.lng,d.lat),isPipe(d)?1:0]).filter(p=>Math.abs(p[0])<R&&Math.abs(p[1])<R)}};
+window.siteClose=()=>{const f=$("sfull");if(f)f.remove();document.body.style.overflow="";$("sopen").focus()};
+function siteOpen(){if(!/github\.io$/.test(location.hostname)&&location.hostname!=="localhost"){$("sopn").textContent="This preview doesn't hold the street map. The full site analysis works on the web version.";return}
+  const at=A.at,Z=A.lots||[],adr=[...new Set(Z.flatMap(l=>l.addr.map(tCase)))];
+  const wh=Z.length?(adr.length<4?adr.join(", "):$("sbq").value.trim()||adr[0]+" and others"):"",pin=/^Location -?\d/.test(at.name);
+  window.SITEQ={lat:at.lat,lng:at.lng,name:pin&&wh?wh:at.name,note:pin?"":wh,lots:Z,lines:Z.length?lotEdge(Z).lines:null,people:sitePeople(at)};
+  const f=document.createElement("iframe");f.id="sfull";f.title="Full site analysis";f.src="site.html";document.body.append(f);document.body.style.overflow="hidden"}
 /* ---------- tabs, panels and the selected site ---------- */
 let RING=null;
 function mapMsg2(h){const n=$("mapnote");n.innerHTML=`<span>${h}</span><button type="button" class="x" aria-label="Dismiss">×</button>`;n.style.display="flex";n.querySelector("button").onclick=()=>n.style.display="none"}
@@ -442,7 +455,7 @@ function uiInit(){
   if(!wide())$("key").open=false;
   addEventListener("hashchange",()=>setTab(location.hash.slice(1)));
   setTab(location.hash.slice(1)||"map")}
-init();siteInit();bndInit();uiInit();
+init();siteInit();bndInit();$("sopen").onclick=siteOpen;uiInit();
 
 /* ---------- My location on the map, and the AR camera view ----------
    AR method follows AK Racing live view: rear camera behind an SVG overlay, GPS from watchPosition,
