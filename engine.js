@@ -9,7 +9,7 @@ const dec=s=>{const o=[];let i=0,x=0,y=0;const n=()=>{let r=0,k=0,c;do{c=s.charC
 /* ---------- map pieces ---------- */
 const head={};
 async function bytes(base,f,a,b){const r=await fetch(base+f,{headers:{Range:`bytes=${a}-${b}`}});if(r.status===404)return null;if(!r.ok)throw Error('The map data did not load ('+r.status+')');const u=new Uint8Array(await r.arrayBuffer());return r.status===206?u:u.slice(a,b+1)}
-async function piece(base,i,j){const a=Math.floor(i/N),b=Math.floor(j/N),f=`${a}_${b}.bin`,H=await(head[f]??=bytes(base,f,0,4*(N*N+1)-1));if(!H)return null;const d=new DataView(H.buffer,H.byteOffset),k=(i%N)*N+j%N,s=d.getUint32(4*k,true),e=d.getUint32(4*k+4,true);if(e<=s)return null;
+async function piece(base,i,j){const a=Math.floor(i/N),b=Math.floor(j/N),f=`${a}_${b}.bin`,H=await(head[base+f]??=bytes(base,f,0,4*(N*N+1)-1));if(!H)return null;const d=new DataView(H.buffer,H.byteOffset),k=(i%N)*N+j%N,s=d.getUint32(4*k,true),e=d.getUint32(4*k+4,true);if(e<=s)return null;
   const z=await bytes(base,f,s,e-1);return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).json()}
 /* ---------- ground heights: 5 m grid in MGA ---------- */
 function tiff(buf){const d=new DataView(buf),le=d.getUint16(0)===0x4949,u2=p=>d.getUint16(p,le),u4=p=>d.getUint32(p,le),T={};let p=u4(4);for(let n=u2(p),i=0;i<n;i++){const q=p+2+12*i,t=u2(q+2),c=u4(q+4),w={1:1,2:1,3:2,4:4,12:8}[t]||4,at=c*w>4?u4(q+8):q+8,v=[];for(let k=0;k<Math.min(c,20000);k++)v.push(w===2?u2(at+2*k):w===4?u4(at+4*k):w===1?d.getUint8(at+k):0);T[u2(q)]=v}
@@ -24,7 +24,7 @@ async function fetchHeights(la1,ln1,src){const z=Math.floor(ln1/6)+31,c=utm(la1,
   const end=setTimeout(()=>stop.abort(),150000);try{return await Promise.any([0,8000,20000,40000].map(ask))}catch(e){return null}finally{clearTimeout(end);stop.abort()}}
 function heights(t){const px=t.px;
   /* one cell of smoothing takes out survey noise and keeps the hills */
-  const g=[.004,.054,.242,.4,.242,.054,.004],{W,H}=t,A=t.o,B=new Float32Array(W*H),C=new Float32Array(W*H),ok=v=>v>-200&&v<2400;let bad=0;for(const v of A)if(!ok(v))bad++;if(bad>A.length*.5)return null;
+  const g=[.004,.054,.242,.4,.242,.054,.004],{W,H}=t,A=t.o,B=new Float32Array(W*H),C=new Float32Array(W*H),ok=v=>v>-200&&v<2400;let bad=0;for(const v of A)if(!ok(v))bad++;if(bad>A.length*.97)return null;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0,w=0;for(let k=-3;k<=3;k++){const q=x+k;if(q>=0&&q<W&&ok(A[y*W+q])){a+=g[k+3]*A[y*W+q];w+=g[k+3]}}B[y*W+x]=w?a/w:NaN}
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0,w=0;for(let k=-3;k<=3;k++){const q=y+k;if(q>=0&&q<H&&B[q*W+x]===B[q*W+x]){a+=g[k+3]*B[q*W+x];w+=g[k+3]}}C[y*W+x]=w?a/w:NaN}
   return(la,lo)=>{const[E,N]=utm(la,lo,t.z),x=(E-t.x0)/px-.5,y=(t.y1-N)/px-.5,i=Math.floor(y),j=Math.floor(x);if(i<0||j<0||i>=H-1||j>=W-1)return NaN;const p=y-i,q=x-j;return C[i*W+j]*(1-p)*(1-q)+C[i*W+j+1]*(1-p)*q+C[i*W+W+j]*p*(1-q)+C[i*W+W+j+1]*p*q}}
@@ -60,13 +60,17 @@ function shapeOf(segs,R){const c=5,n=Math.ceil((2*R+260)/c),o=-n*c/2,D=new Float
 /* ---------- the analysis ---------- */
 async function run(q,say=()=>{}){ /* q: {lat,lng,name,note,lots:[{id,addr,area,rings}],base,dem,date} */
   const la0=q.lat,ln0=q.lng,e2=.00669438,f=la0*Math.PI/180,w=1-e2*Math.sin(f)**2,kx=6378137/Math.sqrt(w)*Math.cos(f)*Math.PI/180,ky=6378137*(1-e2)/w**1.5*Math.PI/180,xy=p=>[(p[0]/1e6-ln0)*kx,(la0-p[1]/1e6)*ky],ll=p=>[la0-p[1]/ky,ln0+p[0]/kx];
-  say('Loading the map');const i0=Math.floor((la0-REACH/ky-LA)/DY),i1=Math.floor((la0+REACH/ky-LA)/DY),j0=Math.floor((ln0-REACH/kx-LO)/DX),j1=Math.floor((ln0+REACH/kx-LO)/DX),want=[];for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++)want.push(piece(q.base,i,j));
-  const P=(await Promise.all(want)).filter(Boolean);if(!P.length)throw Error('There is no street map here. Is the site in NSW?');
+  say('Loading the map');const i0=Math.floor((la0-REACH/ky-LA)/DY),i1=Math.floor((la0+REACH/ky-LA)/DY),j0=Math.floor((ln0-REACH/kx-LO)/DX),j1=Math.floor((ln0+REACH/kx-LO)/DX),want=[],seaP=[];for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){want.push(piece(q.base,i,j));if(q.sea)seaP.push(piece(q.sea,i,j))}
+  const SE=q.sea?Promise.all(seaP).catch(()=>[]):[],P=(await Promise.all(want)).filter(Boolean);if(!P.length)throw Error('There is no street map here. Is the site in NSW?');
   say('Working out the routes');
   const ways=[],B=[],bt={},green=[],water=[],rail=[],poi=[],lifts=[],seen=new Set();
   for(const t of P){(t.w||[]).forEach(([k,hw,fl,n,s])=>ways.push({k,hw,fl,n:n<0?'':t.n[n],raw:dec(s)}));(t.b||[]).forEach(([ty,h,s])=>{const p=dec(s).map(xy);B.push([ty,h/10,p]);if(h)(bt[ty]??=[]).push(h/10)});
-    for(const[a,b]of[['g',green],['q',water]])(t[a]||[]).forEach(r=>b.push(...r.slice(0,1).map(x=>dec(x).map(xy))));(t.r||[]).forEach(s=>rail.push(dec(s).map(xy)));(t.e||[]).forEach(p=>lifts.push(p.join()));
+    (t.g||[]).forEach(r=>green.push(dec(r[0]).map(xy)));(t.q||[]).forEach(r=>water.push(r.map(x=>dec(x).map(xy))));(t.r||[]).forEach(s=>rail.push(dec(s).map(xy)));(t.e||[]).forEach(p=>lifts.push(p.join()));
     (t.p||[]).forEach(p=>{if(p[4]){if(seen.has(p[5]))return;seen.add(p[5]);poi.push({c:p[0],n:p[1],R:p[4].map(s=>dec(s).map(xy))})}else poi.push({c:p[0],n:p[1],p:xy([p[2],p[3]])})})}
+  /* beaches, then the sea (down to the high water mark) and inland water, trimmed to the study square */
+  const S4=[[0,-1],[0,1],[1,-1],[1,1]],trim=r=>{for(const[a,g]of S4){const o=[],I=p=>p[a]*g<=REACH;r.forEach((p,i)=>{const z=r[(i||r.length)-1],x=()=>{const t=(REACH*g-z[a])/(p[a]-z[a]);return[z[0]+(p[0]-z[0])*t,z[1]+(p[1]-z[1])*t]};if(I(p)){if(!I(z))o.push(x());o.push(p)}else if(I(z))o.push(x())});r=o;if(r.length<3)return null}return r};
+  const sea=[],sand=[];(await SE).filter(Boolean).forEach(t=>{(t.s||[]).forEach(r=>sea.push(r.map(x=>dec(x).map(xy))));(t.d||[]).forEach(r=>sand.push(r.map(x=>dec(x).map(xy))))});
+  const wp=(k,a)=>a.map(r=>r.map(trim).filter(Boolean)).filter(r=>r.length).map(r=>[k,r.map(x=>rl(simp(x.concat([x[0]]),.5)))]),wet=[...wp(0,sand),...wp(1,sea),...wp(1,water)],inSea=p=>sea.some(r=>inP(p[0],p[1],r[0])&&!r.slice(1).some(h=>inP(p[0],p[1],h)));
   ways.forEach((w,i)=>{w.l=w.raw.map(xy);w.i=i});const win=([x,y],m=1)=>Math.abs(x)<=HALF*m&&Math.abs(y)<=HALF*m,hit=l=>l.some(p=>win(p,1.02));
   /* network */
   const X=[],id=new Map(),node=(k,p)=>{let i=id.get(k);if(i==null){i=X.push(p)-1;id.set(k,i)}return i},ED=[],dup=new Set();
@@ -123,8 +127,8 @@ async function run(q,say=()=>{}){ /* q: {lat,lng,name,note,lots:[{id,addr,area,r
   /* steepness of every footpath */
   const steep=[],km=[0,0,0,0];let hg=null;if(hf){const off=V.filter(w=>(w.fl&1)&&foot(w)).flatMap(w=>w.l.slice(1).map((p,i)=>[w.l[i],p])),no=p=>off.some(([a,b])=>near1(p,a,b)[0]<14);
     join(V.filter(w=>w.k<=3&&w.hw!==4&&!(w.fl&1)&&!sepOf.has(w.i)).map(w=>w.l)).forEach(l=>{const T=len(l),n=Math.max(1,Math.round(T/8)),st=T/n;let k=0;const cl=Array.from({length:n},(_,i)=>{const a=Math.max(0,Math.min(Math.max(0,T-20),(i+.5)*st-10)),b=Math.min(T,a+20),d=b-a,m=along(l,(i+.5)*st);if(d<6||no(m))return null;const g=Math.abs(ht(along(l,b))-ht(along(l,a)))/d;if(g!==g)return null;const c=g<=1/20?0:g<=1/14?1:g<=1/8?2:3;if(hyp(...m)<800)km[c]+=st;return c});while(k<n){let e=k;while(e+1<n&&cl[e+1]===cl[k])e++;if(cl[k]!=null)steep.push([cl[k],rl(simp(cutLine(l,k*st,(e+1)*st),.5))]);k=e+1}});
-    const G=141,v=[],z0=ht([0,0]);for(let r=0;r<G;r++)for(let c=0;c<G;c++){const h=ht([-HALF+2*HALF*c/(G-1),-HALF+2*HALF*r/(G-1)]);v.push(Math.round((h===h?h:z0)*10))}hg={n:G,z0:Math.round(z0*10)/10,v}}
+    const G=141,v=[],z0=ht([0,0]);for(let r=0;r<G;r++)for(let c=0;c<G;c++){const h=ht([-HALF+2*HALF*c/(G-1),-HALF+2*HALF*r/(G-1)]);v.push(Math.round((h===h?h:sea.length&&inSea([-HALF+2*HALF*c/(G-1),-HALF+2*HALF*r/(G-1)])?0:z0)*10))}hg={n:G,z0:Math.round(z0*10)/10,v}}
   let sz=null;if(hf&&site&&site.length){const z=site.flatMap(r=>{const c=r.concat([r[0]]),T=len(c);return Array.from({length:Math.ceil(T/5)},(_,i)=>ht(along(c,i*5)))}).filter(v=>v===v);sz=[Math.min(...z),Math.max(...z)]}
   const have=new Set(out.map(o=>o.cat)),lk=ls=>ls.reduce((a,l)=>{for(let i=1;i<l.length;i++)if(hyp(...l[i])<800)a+=hyp(l[i][0]-l[i-1][0],l[i][1]-l[i-1][1]);return a},0),fk=lk(net.path)+lk(net.fp),ck=lk(net.check),sure=fk+ck?Math.round(100*fk/(fk+ck)):0;
-  return{name:q.name,note:q.note||'',sample:false,half:HALF,entr:ent.map(r1),dest:out,catch:{400:reach(400),800:reach(800)},net,blocks:[],lanes,bld,bh,green:green.filter(hit).map(rl),water:water.filter(hit).map(rl),rail:rail.filter(hit).map(rl),streets,steep,ht:hg,steepKm:hf?km.map(v=>Math.round(v/10)/100):null,hasDem:!!hf,sure,missing:CATS.filter(c=>!have.has(c[0])).map(c=>c[1]),ll:[la0,ln0],site:site&&site.length?site.slice().sort((a,b)=>Math.abs(areaR(b))-Math.abs(areaR(a)))[0].map(p=>[+p[0].toFixed(2),+p[1].toFixed(2)]):null,sites:site&&site.length>1?site.map(rl):null,lots,siteArea:lots?lots.reduce((a,l)=>a+l.area,0):0,siteZ:sz,date:q.date,snap:src.map(s=>Math.round(s[1]*10)/10)}}
+  return{name:q.name,note:q.note||'',sample:false,half:HALF,entr:ent.map(r1),dest:out,catch:{400:reach(400),800:reach(800)},net,blocks:[],lanes,bld,bh,green:green.filter(hit).map(rl),wet,coast:sea.length>0,rail:rail.filter(hit).map(rl),streets,steep,ht:hg,steepKm:hf?km.map(v=>Math.round(v/10)/100):null,hasDem:!!hf,sure,missing:CATS.filter(c=>!have.has(c[0])).map(c=>c[1]),ll:[la0,ln0],site:site&&site.length?site.slice().sort((a,b)=>Math.abs(areaR(b))-Math.abs(areaR(a)))[0].map(p=>[+p[0].toFixed(2),+p[1].toFixed(2)]):null,sites:site&&site.length>1?site.map(rl):null,lots,siteArea:lots?lots.reduce((a,l)=>a+l.area,0):0,siteZ:sz,date:q.date,snap:src.map(s=>Math.round(s[1]*10)/10)}}
 return{run,heights,fetchHeights,utm}})();
